@@ -1,0 +1,21 @@
+export type PaymentRow = {
+  id: number;
+  receiptNo: string;
+  amount: number;
+  method: 'CASH' | 'CARD';
+  status: 'PAID' | 'REFUND_REQUESTED' | 'REFUNDED';
+  paidAt: string;
+  refundedAt: string | null;
+  refundReason: string | null;
+  patientName: string;
+  forText: string;
+  referenceNo: string | null;
+  appointmentId: number | null;
+  collectedBy: { fullName: string } | null;
+  refundRequestedBy?: { fullName: string } | null;
+  refundApprovedBy?: { fullName: string } | null;
+  doctor: { id: number; name: string } | null;
+  doctorFee?: number;
+  hospitalFee?: number;
+  settlementId?: number | null;
+};

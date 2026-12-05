@@ -1,0 +1,46 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Plus Jakarta Sans', 'Yaldevi', 'Noto Sans Tamil', ui-sans-serif, system-ui, sans-serif;
+  --color-brand-25: #f6fefc;
+  --color-brand-50: #e8f6f4;
+  --color-brand-100: #ccfbef;
+  --color-brand-200: #99f6e0;
+  --color-brand-300: #5fe9d0;
+  --color-brand-400: #2ed3b7;
+  --color-brand-500: #15b79e;
+  --color-brand-600: #0e9384;
+  --color-brand-700: #107569;
+  --color-brand-800: #125d56;
+  --color-brand-900: #134e48;
+  --color-brand-950: #053d38;
+  --color-ink: #101828;
+  --color-muted: #475467;
+  --color-subtle: #667085;
+  --color-line: #eaecf0;
+  --color-page: #f7f9fa;
+}
+
+html[lang='si'] body { font-family: 'Yaldevi', 'Plus Jakarta Sans', sans-serif; }
+html[lang='ta'] body { font-family: 'Noto Sans Tamil', 'Plus Jakarta Sans', sans-serif; }
+
+body {
+  @apply bg-page text-ink antialiased;
+}
+
+/* Tables used across staff screens */
+.table-base { @apply w-full text-sm; }
+.table-base th { @apply bg-gray-50 px-4 py-3 text-left text-xs font-semibold tracking-wide text-subtle uppercase; }
+.table-base td { @apply border-t border-line px-4 py-3 align-middle; }
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.9); opacity: 0.7; }
+  100% { transform: scale(1.35); opacity: 0; }
+}
+.pulse-ring { animation: pulse-ring 1.4s ease-out infinite; }
+
+@media print {
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+}
+.print-only { display: none; }
