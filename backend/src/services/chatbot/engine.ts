@@ -84,6 +84,7 @@ export async function handleMessage(input: {
       .map((m) => ({ role: m.sender === 'PATIENT' ? ('user' as const) : ('assistant' as const), text: m.messageText }));
     const providerInput = {
       userText: text, history, language, patient: input.patient, tools, ctx, today: todayStr(), emergency,
+      voice: (input.inputMode ?? session.inputMode) === 'VOICE',
       hospital: { name: settings.hospitalName, phone: settings.hospitalPhone, address: settings.hospitalAddress },
     };
     try {

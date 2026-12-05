@@ -7,6 +7,7 @@ services:
       POSTGRES_DB: sahana
     volumes:
       - dbdata:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres"]
       interval: 3s
@@ -14,7 +15,29 @@ services:
 
   ml:
     build: ./ml-service
-    ports: ["8000:8000"]
+    # not published to the host: only the API talks to it
+    environment:
+      ML_API_TOKEN: ${ML_API_TOKEN:-change-me-ml-token}
+    restart: unless-stopped
+
+  # daily database backup at 02:00 (Sri Lanka time), kept 14 days / 8 weeks / 12 months
+  backup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: sahana
+      TZ: Asia/Colombo
+      BACKUP_TIME: "02:00"
+      # BACKUP_COPY_CMD: rclone copy "$$1" gdrive:sahana-backups   # optional off-site copy
+    volumes:
+      - backups:/backups
+      - ./ops/backup:/ops:ro
+    entrypoint: ["sh", "/ops/run-daily.sh"]
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
 
   api:
     build: ./backend
@@ -22,16 +45,23 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:postgres@db:5432/sahana
       ML_SERVICE_URL: http://ml:8000
+      ML_API_TOKEN: ${ML_API_TOKEN:-change-me-ml-token}
       APP_URL: http://localhost:8080
+      BACKUP_DIR: /backups
     depends_on:
       db: { condition: service_healthy }
       ml: { condition: service_started }
+    volumes:
+      - backups:/backups:ro
     ports: ["4000:4000"]
+    restart: unless-stopped
 
   web:
     build: ./frontend
     depends_on: [api]
     ports: ["8080:80"]
+    restart: unless-stopped
 
 volumes:
   dbdata:
+  backups:

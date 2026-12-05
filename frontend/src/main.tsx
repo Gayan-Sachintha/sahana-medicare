@@ -10,7 +10,12 @@ import { AuthProvider } from './auth/AuthContext';
 const qc = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: (n, e) => n < 1 && (e as { status?: number })?.status !== 401 && (e as { status?: number })?.status !== 403,
+      // retry twice only when the problem may go away (no internet, server busy); never for 4xx answers
+      retry: (n, e) => {
+        const status = (e as { status?: number })?.status ?? 0;
+        return n < 2 && (status === 0 || status >= 500 || status === 429);
+      },
+      retryDelay: (n) => Math.min(1000 * 2 ** n, 8000),
       refetchOnWindowFocus: false,
     },
   },

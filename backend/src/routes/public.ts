@@ -4,17 +4,22 @@ import { prisma } from '../db.js';
 import { idParam, parseQuery, zDate } from '../middleware/validate.js';
 import { notFound } from '../lib/errors.js';
 import { addDays, dateOnly, dateStr, localHour, localWeekday, todayStr } from '../lib/dates.js';
-import { config } from '../config.js';
 import { doctorAvailability, ensureUpcomingSessions } from '../services/sessions.js';
 import { serviceSlots } from '../services/booking.js';
 import { getSettings } from '../lib/settings.js';
 import { liveSession, publicQueue, queueState, findToken, openSessionsToday, GENERAL_OPD } from '../services/queue.js';
 import { getProvider } from '../services/llm/index.js';
+import { mlFetch } from '../services/ml.js';
+import { cached } from '../lib/cache.js';
 
 export const publicRouter = Router();
 
 /** Public doctor fields only: no fees split, no SLMC-only or admin fields. */
-export async function publicDoctors(where: { specialtyId?: number; q?: string; date?: string }) {
+export function publicDoctors(where: { specialtyId?: number; q?: string; date?: string }) {
+  return cached(`doctors:${where.specialtyId ?? ''}:${where.q ?? ''}:${where.date ?? todayStr()}`, 15_000, () => loadPublicDoctors(where));
+}
+
+async function loadPublicDoctors(where: { specialtyId?: number; q?: string; date?: string }) {
   await ensureUpcomingSessions();
   const date = where.date ?? todayStr();
   const doctors = await prisma.doctor.findMany({
@@ -160,7 +165,7 @@ publicRouter.get('/opd/forecast', async (_req, res) => {
   let source: 'ml' | 'history' = 'history';
   let hours: { hour: number; wait: number }[] = [];
   try {
-    const r = await fetch(`${config.mlServiceUrl}/forecast`, {
+    const r = await mlFetch('/forecast', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ weekday, doctors_on_duty: live?.doctorsOnDuty ?? 1 }),
       signal: AbortSignal.timeout(3000),

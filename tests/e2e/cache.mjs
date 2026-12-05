@@ -1,0 +1,10 @@
+const B='http://localhost:4000/api';
+const j=async(p,o)=>(await fetch(B+p,o)).json();
+const docs=await j('/doctors');const d=docs.find(x=>x.nextSession&&x.nextSession.freeSlots>0);
+const before=d.nextSession.freeSlots;
+const ph='0775'+String(Math.floor(100000+Math.random()*899999));
+const post=(p,b,t)=>j(p,{method:'POST',headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:JSON.stringify(b)});
+const o=await post('/auth/patient/request-code',{phone:ph});const v=await post('/auth/patient/verify',{phone:ph,code:o.devCode,fullName:'Cache Test'});
+await post('/patient/appointments',{sessionId:d.nextSession.sessionId},v.token);
+const after=(await j('/doctors')).find(x=>x.id===d.id).nextSession;
+console.log('free before',before,'after',after.sessionId===d.nextSession.sessionId?after.freeSlots:'(moved to next session)', after.freeSlots===before-1||after.sessionId!==d.nextSession.sessionId?'PASS':'FAIL');

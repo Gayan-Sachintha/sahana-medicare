@@ -1,12 +1,12 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../db.js';
-import { body, zPhone } from '../middleware/validate.js';
+import { body, zPassword, zPhone } from '../middleware/validate.js';
 import { requireAuth, signToken, staff } from '../middleware/auth.js';
-import { badRequest, unauthorized } from '../lib/errors.js';
+import { badRequest, HttpError, unauthorized } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { notify } from '../services/notify/index.js';
 import { config } from '../config.js';
@@ -14,7 +14,17 @@ import { audit } from '../lib/audit.js';
 
 export const authRouter = Router();
 
-const loginLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Try again in 15 minutes.' } });
+// Only failed sign-ins count, per IP address + account, so many staff behind the hospital's one internet
+// connection are not blocked, while password guessing on any account is.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `${ipKeyGenerator(req.ip ?? '')}:${String(req.body?.email ?? req.body?.phone ?? '').toLowerCase().slice(0, 100)}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many wrong attempts. Try again in 15 minutes.' },
+});
 const otpLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many codes requested. Try again in 10 minutes.' } });
 
 const hashCode = (phone: string, code: string) => crypto.createHash('sha256').update(`${phone}:${code}:${config.jwtSecret}`).digest('hex');
@@ -34,7 +44,7 @@ authRouter.post('/staff/login', loginLimiter, body(z.object({ email: z.string().
   });
 });
 
-authRouter.post('/staff/change-password', requireAuth, body(z.object({ currentPassword: z.string(), newPassword: z.string().min(8) })), async (req, res) => {
+authRouter.post('/staff/change-password', requireAuth, body(z.object({ currentPassword: z.string(), newPassword: zPassword })), async (req, res) => {
   const s = staff(req);
   if (s.kind !== 'staff') throw unauthorized();
   const user = await prisma.user.findUniqueOrThrow({ where: { id: s.userId } });
@@ -47,6 +57,9 @@ authRouter.post('/staff/change-password', requireAuth, body(z.object({ currentPa
 // ---- Patients: phone number + SMS code ----
 export async function sendOtp(phoneRaw: string, language: 'si' | 'en' | 'ta' = 'en') {
   const phone = normalizePhone(phoneRaw);
+  // per phone number limit too, so nobody can flood one number with SMS from many IP addresses
+  const recent = await prisma.otpCode.count({ where: { phone, createdAt: { gt: new Date(Date.now() - 15 * 60_000) } } });
+  if (recent >= 4) throw new HttpError(429, 'Too many codes were sent to this number. Please try again in 15 minutes.');
   const code = String(crypto.randomInt(100000, 1000000));
   await prisma.otpCode.create({ data: { phone, codeHash: hashCode(phone, code), expiresAt: new Date(Date.now() + 5 * 60_000) } });
   const patient = await prisma.patient.findUnique({ where: { phone } });
@@ -59,7 +72,9 @@ export async function verifyOtp(phoneRaw: string, code: string) {
   const otp = await prisma.otpCode.findFirst({ where: { phone, usedAt: null, expiresAt: { gt: new Date() } }, orderBy: { id: 'desc' } });
   if (!otp) throw badRequest('The code has expired. Please ask for a new code.');
   if (otp.attempts >= 5) throw badRequest('Too many wrong codes. Please ask for a new code.');
-  if (otp.codeHash !== hashCode(phone, code.trim())) {
+  const given = Buffer.from(hashCode(phone, code.trim()));
+  const stored = Buffer.from(otp.codeHash);
+  if (given.length !== stored.length || !crypto.timingSafeEqual(given, stored)) {
     await prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
     throw badRequest('Wrong code. Please check the SMS and try again.');
   }

@@ -1,3 +1,5 @@
+import i18n from '../i18n';
+
 /** Small fetch wrapper. The token is kept in localStorage (staff and patient tokens are separate). */
 export type ApiError = { status: number; message: string; details?: unknown };
 
@@ -22,7 +24,7 @@ export const tokens = {
   },
 };
 
-type Opts = { method?: string; body?: unknown; auth?: TokenKind | 'none'; headers?: Record<string, string> };
+type Opts = { method?: string; body?: unknown; auth?: TokenKind | 'none'; headers?: Record<string, string>; timeoutMs?: number };
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
@@ -32,11 +34,31 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     const t = tokens.get(kind);
     if (t) headers.authorization = `Bearer ${t}`;
   }
-  const res = await fetch(`/api${path}`, { method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'), headers, body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined });
+  // the AI chat can take longer than normal requests
+  const timeoutMs = opts.timeoutMs ?? (path.startsWith('/chat') ? 70_000 : 20_000);
+  let res: Response;
+  try {
+    res = await fetch(`/api${path}`, {
+      method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (e) {
+    const timeout = e instanceof DOMException && (e.name === 'TimeoutError' || e.name === 'AbortError');
+    throw { status: 0, message: i18n.t(timeout ? 'common.errTimeout' : 'common.errNetwork') } satisfies ApiError;
+  }
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: { error?: string; details?: unknown } | null = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // not JSON: usually a proxy error page (502 / 504) while the API restarts
+    data = null;
+  }
   if (!res.ok) {
-    const err: ApiError = { status: res.status, message: data?.error ?? res.statusText, details: data?.details };
+    const fallback = res.status >= 500 || res.status === 0 ? i18n.t('common.errServer') : res.statusText;
+    const err: ApiError = { status: res.status, message: data?.error ?? fallback, details: data?.details };
     if (res.status === 401 && kind !== 'none') {
       tokens.set(kind, null);
       window.dispatchEvent(new CustomEvent('sm-logout', { detail: kind }));

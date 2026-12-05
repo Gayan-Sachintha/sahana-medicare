@@ -4,18 +4,38 @@ Sahana Medicare - OPD wait time prediction service.
 Run:  uvicorn app:app --port 8000
 """
 import json
+import logging
+import os
+import secrets
 import threading
 
 import joblib
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from features import FEATURES
 from train import META_PATH, MODEL_PATH, train_df
 
+log = logging.getLogger("sahana-ml")
 app = FastAPI(title="Sahana Medicare ML", version="1.0")
+
+# Shared secret between the API and this service. When set, every call except /health must send it.
+API_TOKEN = os.environ.get("ML_API_TOKEN", "")
+
+
+def check_token(x_ml_token: str = Header(default="")):
+    if API_TOKEN and not secrets.compare_digest(x_ml_token, API_TOKEN):
+        raise HTTPException(401, "Missing or wrong ML token")
+
+
+@app.exception_handler(Exception)
+async def unhandled(_request: Request, exc: Exception):
+    log.exception("unhandled error: %s", exc)
+    return JSONResponse(status_code=500, content={"detail": "ML service error"})
+
 _lock = threading.Lock()
 _model = None
 _meta: dict = {}
@@ -24,8 +44,13 @@ _meta: dict = {}
 def load():
     global _model, _meta
     if MODEL_PATH.exists() and META_PATH.exists():
-        _model = joblib.load(MODEL_PATH)
-        _meta = json.loads(META_PATH.read_text())
+        try:
+            model = joblib.load(MODEL_PATH)
+            meta = json.loads(META_PATH.read_text())
+        except Exception:  # damaged file: keep the old model (or the formula) instead of crashing
+            log.exception("could not load the saved model")
+            return
+        _model, _meta = model, meta
 
 
 load()
@@ -43,11 +68,11 @@ class Item(BaseModel):
 
 
 class PredictRequest(BaseModel):
-    items: list[Item]
+    items: list[Item] = Field(max_length=1000)
 
 
 class TrainRequest(BaseModel):
-    rows: list[dict]
+    rows: list[dict] = Field(max_length=500_000)
 
 
 class ForecastRequest(BaseModel):
@@ -61,14 +86,14 @@ def health():
     return {"ok": True, "model_loaded": _model is not None, "version": _meta.get("version"), "algorithm": _meta.get("algorithm"), "mae_minutes": _meta.get("mae_minutes"), "rows": _meta.get("rows")}
 
 
-@app.get("/model")
+@app.get("/model", dependencies=[Depends(check_token)])
 def model_info():
     if not _meta:
         raise HTTPException(404, "No model trained yet")
     return {k: v for k, v in _meta.items() if k != "hour_profile"}
 
 
-@app.post("/predict")
+@app.post("/predict", dependencies=[Depends(check_token)])
 def predict(req: PredictRequest):
     if not req.items:
         return {"predictions": [], "model_version": _meta.get("version")}
@@ -84,7 +109,7 @@ def predict(req: PredictRequest):
     return {"predictions": [round(float(v), 1) for v in p], "model_version": _meta.get("version")}
 
 
-@app.post("/forecast")
+@app.post("/forecast", dependencies=[Depends(check_token)])
 def forecast(req: ForecastRequest):
     """Expected wait for a new patient at each hour of a typical day (for the dashboard)."""
     profile = _meta.get("hour_profile", {})
@@ -103,7 +128,7 @@ def forecast(req: ForecastRequest):
     return {"hours": [{"hour": r["hour"], "predicted_wait": round(float(v), 1), "typical_queue": round(r["patients_ahead"], 1)} for r, v in zip(rows, p)]}
 
 
-@app.post("/train")
+@app.post("/train", dependencies=[Depends(check_token)])
 def train(req: TrainRequest):
     if len(req.rows) < 50:
         raise HTTPException(400, "Need at least 50 rows")

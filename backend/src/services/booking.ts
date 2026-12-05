@@ -1,3 +1,4 @@
+import { clearCache } from '../lib/cache.js';
 import type { BookingChannel, Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
@@ -87,6 +88,7 @@ export async function bookChanneling(input: BookBase & { sessionId: number; serv
     return a;
   });
   void notifyAppointment(appt.id, 'CONFIRM');
+  clearCache('doctors:');
   return appointmentDetails(appt.id);
 }
 
@@ -158,6 +160,7 @@ export async function bookService(input: BookBase & { serviceId: number; date: s
     return a;
   });
   void notifyAppointment(appt.id, 'CONFIRM');
+  clearCache('doctors:');
   return appointmentDetails(appt.id);
 }
 
@@ -186,6 +189,7 @@ export async function cancelAppointment(id: number, opts: { byUserId?: number; b
     if (opts.byUserId) await audit(opts.byUserId, 'cancel', 'Appointment', id, a, upd, tx);
   });
   if (opts.notify !== false) void notifyAppointment(id, 'CANCEL', { reason: opts.reason ?? '' });
+  clearCache('doctors:');
   return appointmentDetails(id);
 }
 

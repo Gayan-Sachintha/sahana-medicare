@@ -65,18 +65,94 @@ npm run dev
 | Doctor | doctor@sahanahospital.lk | Doctor@123 |
 | Patient | phone 0771234567 | SMS code |
 
+The API (port 4000) is also published by docker-compose so the tests can reach it; the ML service is internal only.
+
 Staff sign in at `/staff/login`. Patients sign in with their phone number. With `OTP_DEV_ECHO=true` the code is shown on screen and printed in the API log, so no real SMS is needed while testing.
 
 ## Settings (`backend/.env`)
 
 | Setting | Meaning |
 |---|---|
-| `LLM_PROVIDER` | `anthropic` uses the Claude API (set `ANTHROPIC_API_KEY`). `offline` uses the built-in rule-based assistant, so the bot works without an API key. |
+| `NODE_ENV` | `production` for the real hospital. The API then refuses to start with a weak `JWT_SECRET` and never shows SMS codes on screen. |
+| `JWT_SECRET` | Random string, 32+ characters, used to sign sign-in tokens |
+| `LLM_PROVIDER` | `auto` (default) uses the Claude API when `ANTHROPIC_API_KEY` is set, otherwise the built-in offline assistant. `anthropic` / `offline` force one. |
+| `ANTHROPIC_BASE_URL` | Optional API gateway or proxy for Claude calls |
+| `ML_API_TOKEN` | Shared secret between the API and the ML service |
+| `BACKUP_DIR` | Where backups are kept, so the admin page can show them |
 | `LLM_MODEL` | Claude model id, default `claude-opus-5-5` |
 | `SMS_PROVIDER` | `console` prints SMS to the log. `notifylk` sends real SMS through Notify.lk. |
 | `SMTP_*` | Email server. Leave `SMTP_HOST` empty to print emails to the log. |
 | `ML_SERVICE_URL` | Address of the ML service. If it is down, the API falls back to a simple formula. |
 | `TZ_NAME` | Hospital time zone, default `Asia/Colombo` |
+
+## AI assistant (Claude API)
+
+Text chat and voice booking use the same "brain" (`backend/src/services/chatbot/` and `services/llm/anthropic.ts`).
+
+- **Claude with tools.** Claude never invents doctors, times or prices. It calls tools that read the database: find doctors by specialty, free days, propose a booking, OPD queue, the patient's bookings, hand over to staff.
+- **RAG.** Hospital documents (Admin > AI chatbot > Knowledge base) are split into passages and ranked with BM25, which works for Sinhala, Tamil and English. The best passages are attached to every patient message, and Claude can also search again with the `search_hospital_info` tool.
+- **Voice mode.** When the patient talks to "Sahana", Claude is told the answer will be read aloud, so it replies in 1-2 short spoken sentences. Speech to text and text to speech run in the browser (Web Speech API, `si-LK`, `ta-LK`, `en-US`).
+- **Safety.** Danger signs (chest pain, breathing trouble, fainting, and so on) are caught by a keyword filter before the AI, and the reply always starts with the Emergency Unit / 1990 Suwa Seriya advice. The bot never diagnoses or suggests medicines.
+- **Cost and speed.** The fixed instructions, specialty list and tool definitions are cached by the Claude API (prompt caching), so follow-up messages cost less and answer faster. Token usage is printed in the API log (`[claude] in=... cache_read=...`).
+- **Never stuck.** If Claude cannot be reached (no internet, quota, timeout of 30 s with 2 retries), that message is answered by the offline assistant and the patient can still book.
+
+## Security
+
+- Staff passwords: bcrypt hashed; at least 8 characters with a letter and a number. Patients sign in with a one-time SMS code (6 digits, stored hashed, 5 minutes, 5 tries).
+- Sign-in tokens: JWT (HS256 only, 12 hours). A disabled staff account or a changed role stops working within a minute, even with an old token.
+- Role checks on every API area: Admin, Doctor (own patients and payouts only), Cashier (own collections only), Reception, Patient (own bookings only). Tested with a role matrix (`tests/e2e/sec.mjs`).
+- Rate limits: whole API 300 requests/minute per IP; wrong sign-ins 10 per 15 minutes per account and IP; SMS codes 5 per 10 minutes per IP and 4 per 15 minutes per phone number; chat 30 messages/minute.
+- Every input is checked with zod schemas. The database is only reached through Prisma (no string-built SQL).
+- HTTP headers: Helmet on the API; Content-Security-Policy, X-Frame-Options and others on the web server (`frontend/nginx.conf`). Requests over 200 KB are refused.
+- Audit log of every change by staff (old and new values, password hashes removed).
+- The ML service is not published outside Docker and needs `ML_API_TOKEN`.
+- Secrets live in `.env`, which is not committed.
+
+## Performance
+
+- Database indexes on the columns used by the busy screens (sessions by doctor and date, appointments by session and status, payments by cashier and day, queue by session and status, and others).
+- The doctor list and home page are cached for 15 seconds, and many requests at the same moment share one database query. A booking or any staff change clears the cache, so free numbers are always right.
+- Hospital settings are cached for 30 seconds. API responses are gzip compressed. The web app is split into one file per page, and nginx caches those files for a year.
+- Load test (20 users at once, laptop, `tests/e2e/load.mjs`):
+
+| Page | Before | After |
+|---|---|---|
+| Home page data | 48 requests/s, p99 1019 ms | 822 requests/s, p99 71 ms |
+| Doctor list | 54 requests/s, p99 1033 ms | 1356 requests/s, p99 34 ms |
+| Doctor availability | 426 requests/s | 442 requests/s |
+| Live OPD queue | 1106 requests/s | 1050 requests/s |
+
+## Error handling
+
+- API: one error handler turns every error into a clear JSON message (bad JSON 400, too large 413, duplicate 409, record in use 409, database down 503). Unknown errors return a request id that matches the line in the log (`X-Request-Id`).
+- The server shuts down cleanly (finishes open requests, closes the database) and logs any unexpected crash. Docker restarts it.
+- `GET /api/health/ready` checks the database and the ML service.
+- ML service down: the queue falls back to the simple formula and tries again after 30 seconds. A damaged model file does not crash the service.
+- Web app: a page crash shows "Something went wrong" with a reload button instead of a blank screen; no internet shows a bar at the top; requests time out after 20 s (70 s for chat) with a message in the patient's language; failed loads are retried for network and server errors only.
+
+## Backups
+
+The `backup` service in docker-compose makes a full database dump every night at 2:00 AM (Sri Lanka time), checks that it can be read back, and keeps 14 daily, 8 weekly and 12 monthly copies. Admin > Settings > Backups shows the list and warns when the last backup is older than a day.
+
+```bash
+# backup now
+docker compose run --rm backup sh /ops/backup.sh
+# test a restore into a separate database (safe)
+docker compose run --rm backup sh /ops/restore.sh /backups/daily/<file>.dump
+# restore over the live database (stop the api first)
+docker compose stop api
+docker compose run --rm backup sh /ops/restore.sh /backups/daily/<file>.dump sahana
+```
+
+Without Docker, run `ops/backup/backup.sh` from cron with the `PG*` variables and `BACKUP_DIR` set. Keep a copy off this computer too (set `BACKUP_COPY_CMD`, for example with rclone to Google Drive): a backup on the same disk is lost if the disk fails.
+
+## Before going live
+
+1. In `backend/.env`: `NODE_ENV=production`, a new `JWT_SECRET`, `SMS_PROVIDER=notifylk` with the Notify.lk keys, SMTP settings, `ANTHROPIC_API_KEY`.
+2. Set `ML_API_TOKEN` and change the database password in `docker-compose.yml`.
+3. Change every demo password, or start from an empty database.
+4. Put the site behind HTTPS (for example Caddy or Cloudflare in front of port 8080).
+5. Set `BACKUP_COPY_CMD` for an off-site copy and try one restore.
 
 ## The ML model
 
@@ -100,4 +176,5 @@ python train.py data/opd_clean.csv
 ```bash
 cd backend && npm run typecheck
 cd frontend && npm run build && npm run lint
+node tests/e2e/flow.mjs && node tests/e2e/sec.mjs     # with the API running, see tests/e2e/README.md
 ```

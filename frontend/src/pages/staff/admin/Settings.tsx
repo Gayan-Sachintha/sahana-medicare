@@ -21,14 +21,15 @@ const LABELS: Record<string, [string, string?]> = {
 };
 
 export default function Settings() {
-  const [tab, setTab] = useState<'settings' | 'users' | 'audit' | 'password'>('settings');
+  const [tab, setTab] = useState<'settings' | 'users' | 'audit' | 'backups' | 'password'>('settings');
   return (
     <div>
       <PageHeader title="Settings & audit log" subtitle="Hospital settings, staff accounts and a record of every change." />
-      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ value: 'settings', label: 'Settings' }, { value: 'users', label: 'Staff accounts' }, { value: 'audit', label: 'Audit log' }, { value: 'password', label: 'My password' }]} />
+      <Tabs className="mb-4" value={tab} onChange={setTab} items={[{ value: 'settings', label: 'Settings' }, { value: 'users', label: 'Staff accounts' }, { value: 'audit', label: 'Audit log' }, { value: 'backups', label: 'Backups' }, { value: 'password', label: 'My password' }]} />
       {tab === 'settings' && <SettingsForm />}
       {tab === 'users' && <Users />}
       {tab === 'audit' && <AuditLog />}
+      {tab === 'backups' && <Backups />}
       {tab === 'password' && <ChangePassword />}
     </div>
   );
@@ -186,6 +187,57 @@ function Users() {
       </Modal>
       <Toast msg={toast?.msg ?? null} tone={toast?.tone} onDone={clear} />
     </>
+  );
+}
+
+type BackupList = { configured: boolean; lastSuccess: string | null; files: { kind: string; name: string; sizeBytes: number; createdAt: string }[] };
+
+function Backups() {
+  const q = useQuery({ queryKey: ['backups'], queryFn: () => api<BackupList>('/admin/backups') });
+  if (q.isLoading) return <Loading />;
+  const d = q.data;
+  const last = d?.files[0];
+  const ageHours = last ? (Date.now() - new Date(last.createdAt).getTime()) / 3600_000 : Infinity;
+  return (
+    <div className="space-y-4">
+      <Card className="p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-bold">Database backups</h2>
+          {!d?.configured ? <Badge tone="amber">Not set up</Badge> : ageHours <= 26 ? <Badge tone="green">Up to date</Badge> : <Badge tone="red">Last backup is old</Badge>}
+        </div>
+        <p className="mt-2 text-sm text-subtle">
+          {d?.configured
+            ? `A copy of the whole database is made every night at 2:00 AM and checked. 14 daily, 8 weekly and 12 monthly copies are kept. Last good backup: ${d.lastSuccess ?? 'none yet'}.`
+            : 'Backups run with the "backup" service in docker-compose (see README, section Backups).'}
+        </p>
+      </Card>
+      {!!d?.files.length && (
+        <Card className="overflow-x-auto">
+          <table className="table-base">
+            <thead>
+              <tr>
+                <th>Made</th>
+                <th>Type</th>
+                <th>File</th>
+                <th className="text-right">Size</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.files.map((f) => (
+                <tr key={f.kind + f.name}>
+                  <td className="whitespace-nowrap">{dateTime(f.createdAt)}</td>
+                  <td>
+                    <Badge tone={f.kind === 'daily' ? 'gray' : 'blue'}>{f.kind}</Badge>
+                  </td>
+                  <td className="font-mono text-xs">{f.name}</td>
+                  <td className="text-right">{(f.sizeBytes / 1024 / 1024).toFixed(1)} MB</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </div>
   );
 }
 

@@ -278,6 +278,7 @@ model ChannelSession {
 
   @@unique([doctorId, sessionDate, startTime])
   @@index([sessionDate])
+  @@index([doctorId, sessionDate])
 }
 
 model Appointment {
@@ -313,6 +314,9 @@ model Appointment {
 
   @@index([bookingDate])
   @@index([patientId])
+  @@index([sessionId, status])
+  @@index([status, bookingDate])
+  @@index([serviceId, bookingDate])
 }
 
 // ---------- 3. Chatbot and voice ----------
@@ -331,6 +335,8 @@ model ChatSession {
   patient      Patient?      @relation(fields: [patientId], references: [id])
   messages     ChatMessage[]
   appointments Appointment[]
+  @@index([patientId])
+  @@index([startedAt])
 }
 
 model ChatMessage {
@@ -347,6 +353,7 @@ model ChatMessage {
 
   chatSession        ChatSession @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
   suggestedSpecialty Specialty?  @relation(fields: [suggestedSpecialtyId], references: [id])
+  @@index([chatSessionId, id])
 }
 
 model KnowledgeDocument {
@@ -401,6 +408,8 @@ model OpdQueueEntry {
   notifications Notification[]
 
   @@unique([opdSessionId, tokenNo])
+  @@index([opdSessionId, status])
+  @@index([patientId])
 }
 
 model QueuePrediction {
@@ -414,6 +423,7 @@ model QueuePrediction {
 
   queueEntry OpdQueueEntry @relation(fields: [queueEntryId], references: [id], onDelete: Cascade)
   model      MlModel?      @relation(fields: [modelId], references: [id])
+  @@index([queueEntryId])
 }
 
 model MlModel {
@@ -451,6 +461,9 @@ model Notification {
   patient     Patient?       @relation(fields: [patientId], references: [id])
   appointment Appointment?   @relation(fields: [appointmentId], references: [id])
   queueEntry  OpdQueueEntry? @relation(fields: [queueEntryId], references: [id])
+  @@index([status, createdAt])
+  @@index([appointmentId])
+  @@index([patientId])
 }
 
 // ---------- 6. Doctor portal ----------
@@ -472,6 +485,8 @@ model Consultation {
   appointment Appointment?       @relation(fields: [appointmentId], references: [id])
   queueEntry  OpdQueueEntry?     @relation(fields: [queueEntryId], references: [id])
   items       PrescriptionItem[]
+  @@index([patientId])
+  @@index([doctorId])
 }
 
 model PrescriptionItem {
@@ -498,6 +513,8 @@ model DoctorLeave {
 
   doctor     Doctor @relation(fields: [doctorId], references: [id])
   approvedBy User?  @relation(fields: [approvedByUserId], references: [id])
+  @@index([doctorId, fromDate])
+  @@index([status])
 }
 
 // ---------- 7. Audit ----------
@@ -566,6 +583,10 @@ model Payment {
   settlement        DoctorSettlement? @relation(fields: [settlementId], references: [id])
 
   @@index([paidAt])
+  @@index([appointmentId])
+  @@index([queueEntryId])
+  @@index([collectedByUserId, paidAt])
+  @@index([settlementId])
 }
 
 model DoctorSettlement {

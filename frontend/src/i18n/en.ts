@@ -1,6 +1,12 @@
 /** English texts. si.ts and ta.ts must have exactly the same keys (TypeScript checks this). */
 export const en = {
   common: {
+    errNetwork: 'No internet connection. Please check your connection and try again.',
+    errTimeout: 'The server is taking too long. Please try again.',
+    errServer: 'The system is busy right now. Please try again in a minute.',
+    errPage: 'Something went wrong on this page.',
+    reload: 'Reload page',
+    offline: 'You are offline. Some information may be out of date.',
     appName: 'Sahana Medicare',
     hospital: 'Sahana Hospital',
     signIn: 'Sign in',

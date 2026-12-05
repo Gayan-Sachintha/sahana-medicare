@@ -1,3 +1,4 @@
+import { clearCache } from '../lib/cache.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
@@ -19,6 +20,11 @@ export const staffRouter = Router();
 
 // Everyone on staff can look things up. Money and medical data are limited further down.
 staffRouter.use(requireStaff('RECEPTIONIST', 'CASHIER', 'DOCTOR'));
+// bookings and session changes made by staff change the free numbers patients see
+staffRouter.use((req, _res, next) => {
+  if (req.method !== 'GET') clearCache('doctors:');
+  next();
+});
 
 const patientInput = z.object({
   fullName: z.string().min(2).max(100),

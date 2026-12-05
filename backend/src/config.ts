@@ -5,6 +5,12 @@ function bool(v: string | undefined, def = false) {
   return ['1', 'true', 'yes', 'on'].includes(v.toLowerCase());
 }
 
+function llmProvider(): 'anthropic' | 'offline' {
+  const v = (process.env.LLM_PROVIDER ?? 'auto').toLowerCase();
+  if (v === 'anthropic' || v === 'offline') return v;
+  return process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'offline';
+}
+
 export const config = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? 'dev-secret-please-change',
@@ -12,10 +18,12 @@ export const config = {
   tz: process.env.TZ_NAME ?? 'Asia/Colombo',
   isProd: process.env.NODE_ENV === 'production',
   llm: {
-    provider: (process.env.LLM_PROVIDER ?? 'offline') as 'anthropic' | 'offline',
+    // auto = Claude API when ANTHROPIC_API_KEY is set, otherwise the offline assistant
+    provider: llmProvider(),
     apiKey: process.env.ANTHROPIC_API_KEY ?? '',
     model: process.env.LLM_MODEL ?? 'claude-opus-5-5',
     effort: (process.env.LLM_EFFORT ?? 'low') as 'low' | 'medium' | 'high',
+    timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 30_000),
   },
   sms: {
     provider: (process.env.SMS_PROVIDER ?? 'console') as 'console' | 'notifylk',
@@ -32,4 +40,25 @@ export const config = {
     from: process.env.SMTP_FROM ?? 'Sahana Medicare <no-reply@sahanahospital.lk>',
   },
   mlServiceUrl: process.env.ML_SERVICE_URL ?? 'http://localhost:8000',
+  mlToken: process.env.ML_API_TOKEN ?? '',
 };
+
+/** Stop the server from starting with unsafe settings in production. */
+export function checkConfig() {
+  const problems: string[] = [];
+  const warnings: string[] = [];
+  if (config.isProd) {
+    if (config.jwtSecret.length < 32 || /change|dev-secret/i.test(config.jwtSecret)) problems.push('JWT_SECRET must be a random string of at least 32 characters');
+    if (config.otpDevEcho) {
+      warnings.push('OTP_DEV_ECHO is ignored in production (sign-in codes are only sent by SMS)');
+      config.otpDevEcho = false;
+    }
+    if (config.sms.provider === 'console') warnings.push('SMS_PROVIDER=console: SMS messages are only printed to the log');
+  }
+  if (config.llm.provider === 'anthropic' && !config.llm.apiKey) warnings.push('LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is empty: chat will use the offline assistant');
+  for (const w of warnings) console.warn(`[config] ${w}`);
+  if (problems.length) {
+    for (const p of problems) console.error(`[config] ${p}`);
+    throw new Error('Unsafe configuration, see messages above');
+  }
+}

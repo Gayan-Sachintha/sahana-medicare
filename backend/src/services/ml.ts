@@ -21,12 +21,19 @@ export function fallbackWait(f: WaitFeatures) {
 
 let mlDownUntil = 0;
 
+/** fetch() to the ML service, with its shared token. */
+export function mlFetch(path: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers);
+  if (config.mlToken) headers.set('x-ml-token', config.mlToken);
+  return fetch(`${config.mlServiceUrl}${path}`, { ...init, headers });
+}
+
 /** Ask the ML service for wait times. Falls back to the formula if the service is down. */
 export async function predictWaits(items: WaitFeatures[]): Promise<WaitPrediction[]> {
   if (!items.length) return [];
   if (Date.now() > mlDownUntil) {
     try {
-      const res = await fetch(`${config.mlServiceUrl}/predict`, {
+      const res = await mlFetch('/predict', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ items }),
@@ -45,7 +52,7 @@ export async function predictWaits(items: WaitFeatures[]): Promise<WaitPredictio
 
 export async function mlHealth() {
   try {
-    const res = await fetch(`${config.mlServiceUrl}/health`, { signal: AbortSignal.timeout(2000) });
+    const res = await mlFetch('/health', { signal: AbortSignal.timeout(2000) });
     if (!res.ok) return { online: false };
     return { online: true, ...((await res.json()) as object) };
   } catch {
@@ -55,7 +62,7 @@ export async function mlHealth() {
 
 /** Ask the ML service to retrain on the hospital's own queue history, then record the model. */
 export async function retrainFromHistory(rows: unknown[]) {
-  const res = await fetch(`${config.mlServiceUrl}/train`, {
+  const res = await mlFetch('/train', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ rows }),

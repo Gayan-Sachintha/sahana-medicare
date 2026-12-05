@@ -1,10 +1,13 @@
+import { clearCache } from '../lib/cache.js';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
-import { requireStaff, staff } from '../middleware/auth.js';
-import { body, idParam, parseQuery, zDate, zTime } from '../middleware/validate.js';
+import { forgetStaff, requireStaff, staff } from '../middleware/auth.js';
+import { body, idParam, parseQuery, zDate, zPassword, zTime } from '../middleware/validate.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { addDays, dateOnly, dateStr, localDayRange, localHour, localWeekday, todayStr, ymd } from '../lib/dates.js';
 import { audit } from '../lib/audit.js';
@@ -15,13 +18,18 @@ import { closureBlocks } from '../services/closures.js';
 import { getSettings, setSettings, DEFAULT_SETTINGS } from '../lib/settings.js';
 import { invalidateIndex } from '../services/chatbot/rag.js';
 import { paymentInclude, shapePayment } from './cashier.js';
-import { activeModel, mlHealth, retrainFromHistory } from '../services/ml.js';
+import { activeModel, mlFetch, mlHealth, retrainFromHistory } from '../services/ml.js';
 import { openSessionsToday, queueState } from '../services/queue.js';
 import { config } from '../config.js';
 import { getProvider } from '../services/llm/index.js';
 
 export const adminRouter = Router();
-adminRouter.use(requireStaff()); // ADMIN only
+adminRouter.use(requireStaff('ADMIN')); // ADMIN only
+// any change by an admin (doctor, schedule, leave, closure...) can change what patients see
+adminRouter.use((req, _res, next) => {
+  if (req.method !== 'GET') clearCache();
+  next();
+});
 
 const pct = z.number().min(0).max(100);
 
@@ -98,7 +106,7 @@ const doctorInput = z.object({
   fullName: z.string().min(2).max(100),
   email: z.string().email(),
   phone: z.string().optional(),
-  password: z.string().min(8).optional(),
+  password: zPassword.optional(),
   specialtyId: z.number().int(),
   gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
   slmcRegNo: z.string().min(2).max(30),
@@ -157,6 +165,7 @@ adminRouter.put('/doctors/:id', body(doctorInput.partial().omit({ password: true
       });
     }
     if (rest.isActive !== undefined) await tx.user.update({ where: { id: old.userId }, data: { isActive: rest.isActive } });
+    forgetStaff(old.userId);
     const upd = await tx.doctor.update({
       where: { id },
       data: { ...rest, ...(languagesSpoken ? { languagesSpoken: languagesSpoken.join(',') } : {}), ...(photoUrl !== undefined ? { photoUrl: photoUrl || null } : {}), profileUpdatedAt: new Date() },
@@ -569,7 +578,7 @@ adminRouter.get('/ml/dashboard', async (req, res) => {
   // forecast for the rest of the day from the ML service
   let forecast: { hour: number; predicted_wait: number }[] = [];
   try {
-    const r = await fetch(`${config.mlServiceUrl}/forecast`, {
+    const r = await mlFetch('/forecast', {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ weekday: localWeekday(new Date(`${date}T12:00:00+05:30`)), doctors_on_duty: 1 }),
       signal: AbortSignal.timeout(3000),
@@ -670,7 +679,7 @@ adminRouter.get('/users', async (_req, res) => {
 
 adminRouter.post(
   '/users',
-  body(z.object({ fullName: z.string().min(2), email: z.string().email(), phone: z.string().optional(), role: z.enum(['ADMIN', 'RECEPTIONIST', 'CASHIER']), password: z.string().min(8) })),
+  body(z.object({ fullName: z.string().min(2), email: z.string().email(), phone: z.string().optional(), role: z.enum(['ADMIN', 'RECEPTIONIST', 'CASHIER']), password: zPassword })),
   async (req, res) => {
     const b = req.body;
     const u = await prisma.user.create({ data: { fullName: b.fullName, email: b.email.toLowerCase(), phone: b.phone, role: b.role, passwordHash: await bcrypt.hash(b.password, 10) } });
@@ -682,7 +691,7 @@ adminRouter.post(
 
 adminRouter.put(
   '/users/:id',
-  body(z.object({ fullName: z.string().min(2).optional(), phone: z.string().optional(), role: z.enum(['ADMIN', 'RECEPTIONIST', 'CASHIER']).optional(), isActive: z.boolean().optional(), password: z.string().min(8).optional() })),
+  body(z.object({ fullName: z.string().min(2).optional(), phone: z.string().optional(), role: z.enum(['ADMIN', 'RECEPTIONIST', 'CASHIER']).optional(), isActive: z.boolean().optional(), password: zPassword.optional() })),
   async (req, res) => {
     const id = idParam(req.params.id);
     const old = await prisma.user.findUniqueOrThrow({ where: { id } });
@@ -690,6 +699,7 @@ adminRouter.put(
     if (old.role === 'DOCTOR' && req.body.role) throw badRequest('Change doctors from Doctors & Schedules');
     const { password, ...rest } = req.body;
     const u = await prisma.user.update({ where: { id }, data: { ...rest, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) } });
+    forgetStaff(id);
     await audit(staff(req).userId, password ? 'update_with_password' : 'update', 'User', id, old, u);
     const { passwordHash: _p, ...safe } = u;
     res.json(safe);
@@ -793,6 +803,23 @@ adminRouter.put('/settings', body(z.record(z.string(), z.unknown())), async (req
   const now = await getSettings();
   await audit(staff(req).userId, 'update', 'Setting', 'all', old, now);
   res.json(now);
+});
+
+/** Database backups made by ops/backup/backup.sh (read only). */
+adminRouter.get('/backups', async (_req, res) => {
+  const dir = process.env.BACKUP_DIR;
+  if (!dir) return res.json({ configured: false, lastSuccess: null, files: [] });
+  const files: { kind: string; name: string; sizeBytes: number; createdAt: string }[] = [];
+  for (const kind of ['daily', 'weekly', 'monthly']) {
+    const names = await fs.readdir(path.join(dir, kind)).catch(() => [] as string[]);
+    for (const name of names.filter((n) => n.endsWith('.dump'))) {
+      const st = await fs.stat(path.join(dir, kind, name));
+      files.push({ kind, name, sizeBytes: st.size, createdAt: st.mtime.toISOString() });
+    }
+  }
+  files.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const lastSuccess = (await fs.readFile(path.join(dir, 'last_success'), 'utf8').catch(() => '')).trim() || null;
+  res.json({ configured: true, lastSuccess, files });
 });
 
 adminRouter.get('/audit', async (req, res) => {

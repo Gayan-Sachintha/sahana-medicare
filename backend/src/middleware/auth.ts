@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import type { Role } from '@prisma/client';
 import { config } from '../config.js';
+import { prisma } from '../db.js';
 import { forbidden, unauthorized } from '../lib/errors.js';
 
 export type StaffToken = { kind: 'staff'; userId: number; role: Role; doctorId?: number | null; name: string };
@@ -13,6 +14,7 @@ declare global {
   namespace Express {
     interface Request {
       auth?: AuthToken;
+      id?: string;
     }
   }
 }
@@ -26,7 +28,7 @@ export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
   const h = req.headers.authorization;
   if (h?.startsWith('Bearer ')) {
     try {
-      req.auth = jwt.verify(h.slice(7), config.jwtSecret) as AuthToken;
+      req.auth = jwt.verify(h.slice(7), config.jwtSecret, { algorithms: ['HS256'] }) as AuthToken;
     } catch {
       /* ignore bad token on optional routes */
     }
@@ -38,7 +40,7 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
   const h = req.headers.authorization;
   if (!h?.startsWith('Bearer ')) return next(unauthorized());
   try {
-    req.auth = jwt.verify(h.slice(7), config.jwtSecret) as AuthToken;
+    req.auth = jwt.verify(h.slice(7), config.jwtSecret, { algorithms: ['HS256'] }) as AuthToken;
     next();
   } catch {
     next(unauthorized('Your session has expired. Please sign in again.'));
@@ -54,6 +56,22 @@ export function requirePatient(req: Request, res: Response, next: NextFunction) 
 }
 
 /** Staff only, optionally limited to some roles. ADMIN always passes. */
+const staffCache = new Map<number, { at: number; active: boolean; role: Role }>();
+async function staffStillValid(a: StaffToken) {
+  let c = staffCache.get(a.userId);
+  if (!c || Date.now() - c.at > 60_000) {
+    const u = await prisma.user.findUnique({ where: { id: a.userId }, select: { isActive: true, role: true } });
+    c = { at: Date.now(), active: !!u?.isActive, role: (u?.role ?? a.role) as Role };
+    staffCache.set(a.userId, c);
+  }
+  return c.active && c.role === a.role;
+}
+
+/** Call after changing a staff account so the change applies at once. */
+export function forgetStaff(userId: number) {
+  staffCache.delete(userId);
+}
+
 export function requireStaff(...roles: Role[]) {
   return (req: Request, res: Response, next: NextFunction) => {
     requireAuth(req, res, (err?: unknown) => {
@@ -61,7 +79,10 @@ export function requireStaff(...roles: Role[]) {
       const a = req.auth;
       if (a?.kind !== 'staff') return next(forbidden());
       if (roles.length && a.role !== 'ADMIN' && !roles.includes(a.role)) return next(forbidden());
-      next();
+      // a disabled account (or a changed role) stops working within a minute, even with an old token
+      staffStillValid(a)
+        .then((ok) => next(ok ? undefined : unauthorized('Your account was changed or disabled. Please sign in again.')))
+        .catch(next);
     });
   };
 }

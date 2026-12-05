@@ -31,3 +31,11 @@ export const zPhone = z
   .string()
   .transform((s) => s.replace(/[\s-]/g, ''))
   .pipe(z.string().regex(/^(\+94|94|0)?7\d{8}$/, 'Enter a valid Sri Lankan mobile number'));
+
+/** Staff password: 8-72 characters with at least one letter and one number (bcrypt uses the first 72 bytes). */
+export const zPassword = z
+  .string()
+  .min(8, 'Password must have at least 8 characters')
+  .max(72)
+  .regex(/[A-Za-z]/, 'Password must have a letter')
+  .regex(/\d/, 'Password must have a number');

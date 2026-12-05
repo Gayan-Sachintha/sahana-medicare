@@ -13,6 +13,8 @@ export type ProviderInput = {
   hospital: { name: string; phone: string; address: string };
   today: string;
   emergency: boolean;
+  /** true when the reply will be read aloud by the voice assistant */
+  voice?: boolean;
 };
 
 /** A chatbot "brain". Swap providers with LLM_PROVIDER in .env. */
