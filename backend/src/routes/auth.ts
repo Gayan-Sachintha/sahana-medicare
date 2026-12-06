@@ -25,7 +25,8 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many wrong attempts. Try again in 15 minutes.' },
 });
-const otpLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many codes requested. Try again in 10 minutes.' } });
+// OTP_IP_LIMIT can be raised for automated tests (many test patients from one machine)
+const otpLimiter = rateLimit({ windowMs: 10 * 60_000, limit: Number(process.env.OTP_IP_LIMIT ?? 5), standardHeaders: true, legacyHeaders: false, message: { error: 'Too many codes requested. Try again in 10 minutes.' } });
 
 const hashCode = (phone: string, code: string) => crypto.createHash('sha256').update(`${phone}:${code}:${config.jwtSecret}`).digest('hex');
 

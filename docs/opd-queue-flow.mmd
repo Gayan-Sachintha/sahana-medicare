@@ -1,0 +1,12 @@
+flowchart LR
+  R["Reception issues token<br/>(priority: normal, elderly,<br/>pregnant, emergency)"] --> E[("OpdQueueEntry")]
+  E --> F["Features: patients ahead,<br/>doctors on duty, hour, weekday,<br/>avg consult time, arrivals last hour"]
+  F --> M{"ML service up?"}
+  M -->|yes| G["Gradient boosting model<br/>predicted minutes"]
+  M -->|no| H["Formula: ahead x minutes / doctors"]
+  G --> QP[("QueuePrediction")]
+  H --> QP
+  QP --> L["Live queue page<br/>+ SMS when 3 ahead"]
+  D["Doctor calls next"] --> E
+  E -->|consult start / end times| T["Training data<br/>admin retrains model"]
+  T --> G

@@ -1,0 +1,26 @@
+sequenceDiagram
+  autonumber
+  actor P as Patient
+  participant W as Web app
+  participant A as API
+  participant C as Claude API
+  participant D as PostgreSQL
+  participant S as SMS gateway
+  P->>W: "I have a skin rash for a week" (text or voice)
+  W->>A: POST /chat/sessions/:id/messages
+  A->>A: safety filter (danger signs) + RAG search
+  A->>C: message + hospital info + tools
+  C-->>A: tool call find_doctors(specialty)
+  A->>D: doctors + free numbers
+  A-->>C: tool result
+  C-->>A: short reply
+  A-->>W: reply + doctor cards
+  P->>W: picks a time
+  W->>A: propose booking
+  A-->>W: confirmation card
+  P->>W: phone number, SMS code, Confirm
+  W->>A: POST /chat/sessions/:id/confirm
+  A->>D: lock session row, take next number, save appointment
+  A->>S: booking SMS
+  A-->>W: booking reference (SM000123)
+  Note over P,A: Payment is made at the hospital counter (no online payment)

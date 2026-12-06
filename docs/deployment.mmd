@@ -1,0 +1,21 @@
+flowchart TB
+  NET(("Internet<br/>HTTPS"))
+  subgraph Host["Hospital server / cloud VM (docker compose)"]
+    WEB["web<br/>nginx :8080<br/>static files + /api proxy<br/>security headers"]
+    APIc["api<br/>Node.js :4000"]
+    MLc["ml<br/>FastAPI :8000<br/>internal only, token"]
+    DBc[("db<br/>PostgreSQL 16<br/>volume dbdata")]
+    BK["backup<br/>pg_dump nightly<br/>volume backups"]
+  end
+  EXT1["Claude API"]
+  EXT2["Notify.lk SMS"]
+  EXT3["SMTP email"]
+  OFFS[("Off-site copy<br/>e.g. Google Drive")]
+  NET --> WEB --> APIc
+  APIc --> DBc
+  APIc --> MLc
+  BK --> DBc
+  BK -.->|BACKUP_COPY_CMD| OFFS
+  APIc --> EXT1
+  APIc --> EXT2
+  APIc --> EXT3
