@@ -1,0 +1,660 @@
+// Sahana Medicare - database schema
+// Based on "ER Diagram FINAL (percentage fees)" (entity list sections 1-10).
+// Extra technical tables not on the ER diagram: OtpCode (SMS sign-in codes), Setting (admin settings).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  ADMIN
+  RECEPTIONIST
+  DOCTOR
+  CASHIER
+}
+
+enum Language {
+  si
+  en
+  ta
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SessionStatus {
+  SCHEDULED
+  ONGOING
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingChannel {
+  WEB
+  PHONE
+  CHATBOT
+  VOICE
+  WALK_IN
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum ServiceCategory {
+  LAB
+  SCAN
+  PROCEDURE
+  OTHER
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+}
+
+enum PaymentStatus {
+  PAID
+  REFUND_REQUESTED
+  REFUNDED
+}
+
+enum SettlementStatus {
+  PENDING
+  PAID
+}
+
+enum ClosureType {
+  FULL_DAY
+  SPECIAL_HOURS
+}
+
+enum InputMode {
+  TEXT
+  VOICE
+}
+
+enum ChatSender {
+  PATIENT
+  BOT
+}
+
+enum OpdShift {
+  MORNING
+  EVENING
+  NIGHT
+}
+
+enum OpdSessionStatus {
+  OPEN
+  CLOSED
+}
+
+enum QueuePriority {
+  NORMAL
+  ELDERLY
+  PREGNANT
+  EMERGENCY
+}
+
+enum QueueStatus {
+  WAITING
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+  LEFT
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+}
+
+enum NotificationType {
+  CONFIRM
+  REMINDER
+  CANCEL
+  QUEUE_ALERT
+  CLOSURE
+  OTP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+// ---------- 1. Users and doctors ----------
+
+model User {
+  id           Int      @id @default(autoincrement())
+  fullName     String
+  email        String   @unique
+  phone        String?
+  passwordHash String
+  role         Role
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  lastLoginAt  DateTime?
+
+  doctor                Doctor?
+  bookedAppointments    Appointment[]       @relation("BookedBy")
+  knowledgeDocuments    KnowledgeDocument[]
+  collectedPayments     Payment[]           @relation("CollectedBy")
+  refundRequests        Payment[]           @relation("RefundRequestedBy")
+  refundApprovals       Payment[]           @relation("RefundApprovedBy")
+  approvedSettlements   DoctorSettlement[]
+  approvedLeaves        DoctorLeave[]
+  createdServices       Service[]
+  createdClosures       HospitalClosure[]
+  auditLogs             AuditLog[]
+  dayCloses             CashierDayClose[]
+}
+
+model Patient {
+  id                Int       @id @default(autoincrement())
+  fullName          String
+  nic               String?   @unique
+  phone             String    @unique
+  email             String?
+  dateOfBirth       DateTime? @db.Date
+  gender            Gender?
+  preferredLanguage Language  @default(en)
+  passwordHash      String?
+  bloodGroup        String?
+  allergies         String?
+  address           String?
+  createdAt         DateTime  @default(now())
+
+  appointments    Appointment[]
+  chatSessions    ChatSession[]
+  queueEntries    OpdQueueEntry[]
+  notifications   Notification[]
+  consultations   Consultation[]
+}
+
+model Specialty {
+  id          Int     @id @default(autoincrement())
+  nameEn      String  @unique
+  nameSi      String
+  nameTa      String
+  description String?
+  // comma separated symptom words in si/en/ta, used by the offline chatbot and search
+  keywords    String  @default("")
+
+  doctors            Doctor[]
+  chatMessages       ChatMessage[]
+  knowledgeDocuments KnowledgeDocument[]
+}
+
+model Doctor {
+  id                  Int      @id @default(autoincrement())
+  userId              Int      @unique
+  specialtyId         Int
+  title               String   @default("Dr.")
+  fullName            String
+  gender              Gender?
+  photoUrl            String?
+  slmcRegNo           String   @unique
+  qualifications      String
+  experienceYears     Int      @default(0)
+  bioEn               String?
+  bioSi               String?
+  bioTa               String?
+  languagesSpoken     String   @default("si,en") // comma separated: si,en,ta
+  // Fees (admin-only): total price and the doctor's share in percent. Hospital share = 100 - doctorSharePercent.
+  channelingPrice     Decimal  @db.Decimal(10, 2)
+  doctorSharePercent  Decimal  @db.Decimal(5, 2)
+  avgConsultMins      Int      @default(10)
+  isActive            Boolean  @default(true)
+  isVisibleToPatients Boolean  @default(true)
+  profileUpdatedAt    DateTime @default(now())
+
+  user          User               @relation(fields: [userId], references: [id])
+  specialty     Specialty          @relation(fields: [specialtyId], references: [id])
+  schedules     DoctorSchedule[]
+  sessions      ChannelSession[]
+  opdSessions   OpdSession[]
+  consultations Consultation[]
+  leaves        DoctorLeave[]
+  settlements   DoctorSettlement[]
+}
+
+// ---------- 2. Channeling ----------
+
+model DoctorSchedule {
+  id          Int     @id @default(autoincrement())
+  doctorId    Int
+  dayOfWeek   Int // 0 = Sunday ... 6 = Saturday
+  startTime   String // "16:30"
+  endTime     String // "20:00"
+  roomNo      String
+  maxPatients Int
+  isActive    Boolean @default(true)
+
+  doctor   Doctor           @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  sessions ChannelSession[]
+}
+
+model ChannelSession {
+  id          Int           @id @default(autoincrement())
+  doctorId    Int
+  scheduleId  Int?
+  sessionDate DateTime      @db.Date
+  startTime   String
+  endTime     String
+  roomNo      String
+  maxPatients Int
+  bookedCount Int           @default(0)
+  currentNo   Int           @default(0)
+  status      SessionStatus @default(SCHEDULED)
+  cancelReason String?
+
+  doctor       Doctor          @relation(fields: [doctorId], references: [id])
+  schedule     DoctorSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  appointments Appointment[]
+
+  @@unique([doctorId, sessionDate, startTime])
+  @@index([sessionDate])
+  @@index([doctorId, sessionDate])
+}
+
+model Appointment {
+  id                 Int               @id @default(autoincrement())
+  referenceNo        String            @unique // e.g. SM-261204-0007
+  patientId          Int
+  sessionId          Int? // channeling
+  serviceId          Int? // service booking
+  bookedByUserId     Int? // staff phone / walk-in booking
+  chatSessionId      Int? // chatbot / voice booking
+  appointmentNo      Int // number in the session (or in the service day)
+  bookingDate        DateTime          @db.Date
+  timeSlot           String? // service bookings: "09:30"
+  bookingChannel     BookingChannel
+  status             AppointmentStatus @default(BOOKED)
+  // price and share copied at booking time so later fee changes do not change old bookings
+  price              Decimal           @db.Decimal(10, 2)
+  doctorSharePercent Decimal           @db.Decimal(5, 2)
+  notes              String?
+  createdAt          DateTime          @default(now())
+  checkedInAt        DateTime?
+  cancelledAt        DateTime?
+  cancelReason       String?
+
+  patient       Patient         @relation(fields: [patientId], references: [id])
+  session       ChannelSession? @relation(fields: [sessionId], references: [id])
+  service       Service?        @relation(fields: [serviceId], references: [id])
+  bookedBy      User?           @relation("BookedBy", fields: [bookedByUserId], references: [id])
+  chatSession   ChatSession?    @relation(fields: [chatSessionId], references: [id])
+  payments      Payment[]
+  consultation  Consultation?
+  notifications Notification[]
+
+  @@index([bookingDate])
+  @@index([patientId])
+  @@index([sessionId, status])
+  @@index([status, bookingDate])
+  @@index([serviceId, bookingDate])
+}
+
+// ---------- 3. Chatbot and voice ----------
+
+model ChatSession {
+  id        Int       @id @default(autoincrement())
+  patientId Int?
+  language  Language  @default(en)
+  inputMode InputMode @default(TEXT)
+  provider  String?
+  // short-lived booking context (selected doctor, pending booking)
+  state     Json?
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  patient      Patient?      @relation(fields: [patientId], references: [id])
+  messages     ChatMessage[]
+  appointments Appointment[]
+  @@index([patientId])
+  @@index([startedAt])
+}
+
+model ChatMessage {
+  id                   Int        @id @default(autoincrement())
+  chatSessionId        Int
+  suggestedSpecialtyId Int?
+  sender               ChatSender
+  messageText          String
+  audioUrl             String?
+  detectedIntent       String?
+  // UI cards attached to a bot reply (doctor cards, slots, booking confirmation)
+  cards                Json?
+  createdAt            DateTime   @default(now())
+
+  chatSession        ChatSession @relation(fields: [chatSessionId], references: [id], onDelete: Cascade)
+  suggestedSpecialty Specialty?  @relation(fields: [suggestedSpecialtyId], references: [id])
+  @@index([chatSessionId, id])
+}
+
+model KnowledgeDocument {
+  id               Int      @id @default(autoincrement())
+  uploadedByUserId Int
+  specialtyId      Int?
+  title            String
+  content          String
+  language         Language @default(en)
+  vectorId         String?
+  updatedAt        DateTime @updatedAt
+
+  uploadedBy User       @relation(fields: [uploadedByUserId], references: [id])
+  specialty  Specialty? @relation(fields: [specialtyId], references: [id])
+}
+
+// ---------- 4. OPD queue and ML prediction ----------
+
+model OpdSession {
+  id          Int              @id @default(autoincrement())
+  doctorId    Int?
+  sessionDate DateTime         @db.Date
+  shift       OpdShift
+  department  String           @default("General OPD")
+  roomNo      String
+  doctorsOnDuty Int            @default(1)
+  tokenPrefix String           @default("A")
+  status      OpdSessionStatus @default(OPEN)
+
+  doctor  Doctor?         @relation(fields: [doctorId], references: [id])
+  entries OpdQueueEntry[]
+
+  @@unique([sessionDate, shift, department])
+}
+
+model OpdQueueEntry {
+  id               Int           @id @default(autoincrement())
+  opdSessionId     Int
+  patientId        Int
+  tokenNo          Int
+  priority         QueuePriority @default(NORMAL)
+  arrivalTime      DateTime      @default(now())
+  consultStartTime DateTime?
+  consultEndTime   DateTime?
+  status           QueueStatus   @default(WAITING)
+
+  opdSession    OpdSession        @relation(fields: [opdSessionId], references: [id])
+  patient       Patient           @relation(fields: [patientId], references: [id])
+  predictions   QueuePrediction[]
+  consultation  Consultation?
+  payments      Payment[]
+  notifications Notification[]
+
+  @@unique([opdSessionId, tokenNo])
+  @@index([opdSessionId, status])
+  @@index([patientId])
+}
+
+model QueuePrediction {
+  id                Int      @id @default(autoincrement())
+  queueEntryId      Int
+  modelId           Int?
+  queuePosition     Int
+  predictedWaitMins Float
+  actualWaitMins    Float?
+  predictedAt       DateTime @default(now())
+
+  queueEntry OpdQueueEntry @relation(fields: [queueEntryId], references: [id], onDelete: Cascade)
+  model      MlModel?      @relation(fields: [modelId], references: [id])
+  @@index([queueEntryId])
+}
+
+model MlModel {
+  id         Int      @id @default(autoincrement())
+  modelName  String
+  version    String
+  algorithm  String
+  maeMinutes Float
+  metrics    Json?
+  trainedAt  DateTime @default(now())
+  isActive   Boolean  @default(false)
+
+  predictions QueuePrediction[]
+}
+
+// ---------- 5. Notifications ----------
+
+model Notification {
+  id            Int                 @id @default(autoincrement())
+  patientId     Int?
+  appointmentId Int?
+  queueEntryId  Int?
+  channel       NotificationChannel
+  type          NotificationType
+  language      Language            @default(en)
+  recipient     String
+  subject       String?
+  message       String
+  status        NotificationStatus  @default(PENDING)
+  error         String?
+  attempts      Int                 @default(0)
+  createdAt     DateTime            @default(now())
+  sentAt        DateTime?
+
+  patient     Patient?       @relation(fields: [patientId], references: [id])
+  appointment Appointment?   @relation(fields: [appointmentId], references: [id])
+  queueEntry  OpdQueueEntry? @relation(fields: [queueEntryId], references: [id])
+  @@index([status, createdAt])
+  @@index([appointmentId])
+  @@index([patientId])
+}
+
+// ---------- 6. Doctor portal ----------
+
+model Consultation {
+  id            Int       @id @default(autoincrement())
+  doctorId      Int
+  patientId     Int
+  appointmentId Int?      @unique
+  queueEntryId  Int?      @unique
+  symptoms      String?
+  diagnosis     String?
+  doctorNotes   String?
+  followUpDate  DateTime? @db.Date
+  createdAt     DateTime  @default(now())
+
+  doctor      Doctor             @relation(fields: [doctorId], references: [id])
+  patient     Patient            @relation(fields: [patientId], references: [id])
+  appointment Appointment?       @relation(fields: [appointmentId], references: [id])
+  queueEntry  OpdQueueEntry?     @relation(fields: [queueEntryId], references: [id])
+  items       PrescriptionItem[]
+  @@index([patientId])
+  @@index([doctorId])
+}
+
+model PrescriptionItem {
+  id             Int    @id @default(autoincrement())
+  consultationId Int
+  medicineName   String
+  dosage         String
+  frequency      String
+  durationDays   Int
+
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+}
+
+model DoctorLeave {
+  id               Int         @id @default(autoincrement())
+  doctorId         Int
+  fromDate         DateTime    @db.Date
+  toDate           DateTime    @db.Date
+  reason           String
+  status           LeaveStatus @default(PENDING)
+  approvedByUserId Int?
+  createdAt        DateTime    @default(now())
+  decidedAt        DateTime?
+
+  doctor     Doctor @relation(fields: [doctorId], references: [id])
+  approvedBy User?  @relation(fields: [approvedByUserId], references: [id])
+  @@index([doctorId, fromDate])
+  @@index([status])
+}
+
+// ---------- 7. Audit ----------
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?
+  action    String
+  tableName String
+  recordId  String
+  oldValue  Json?
+  newValue  Json?
+  changedAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([tableName, recordId])
+}
+
+// ---------- 8-10. Services, payments, payouts, closures ----------
+
+model Service {
+  id                 Int             @id @default(autoincrement())
+  createdByUserId    Int
+  name               String
+  nameSi             String
+  nameTa             String
+  description        String?
+  category           ServiceCategory
+  price              Decimal         @db.Decimal(10, 2)
+  doctorSharePercent Decimal         @default(0) @db.Decimal(5, 2)
+  durationMin        Int             @default(15)
+  dailyLimit         Int             @default(40)
+  isOnlineBookable   Boolean         @default(true)
+  needsDoctor        Boolean         @default(false)
+  preparation        String?
+  isActive           Boolean         @default(true)
+
+  createdBy    User          @relation(fields: [createdByUserId], references: [id])
+  appointments Appointment[]
+}
+
+model Payment {
+  id                      Int           @id @default(autoincrement())
+  receiptNo               String        @unique // system generated, never edited
+  appointmentId           Int?
+  queueEntryId            Int?
+  collectedByUserId       Int
+  settlementId            Int?
+  amount                  Decimal       @db.Decimal(10, 2)
+  doctorFee               Decimal       @db.Decimal(10, 2)
+  hospitalFee             Decimal       @db.Decimal(10, 2)
+  method                  PaymentMethod
+  status                  PaymentStatus @default(PAID)
+  refundReason            String?
+  refundRequestedByUserId Int?
+  refundApprovedByUserId  Int?
+  paidAt                  DateTime      @default(now())
+  refundedAt              DateTime?
+
+  appointment       Appointment?      @relation(fields: [appointmentId], references: [id])
+  queueEntry        OpdQueueEntry?    @relation(fields: [queueEntryId], references: [id])
+  collectedBy       User              @relation("CollectedBy", fields: [collectedByUserId], references: [id])
+  refundRequestedBy User?             @relation("RefundRequestedBy", fields: [refundRequestedByUserId], references: [id])
+  refundApprovedBy  User?             @relation("RefundApprovedBy", fields: [refundApprovedByUserId], references: [id])
+  settlement        DoctorSettlement? @relation(fields: [settlementId], references: [id])
+
+  @@index([paidAt])
+  @@index([appointmentId])
+  @@index([queueEntryId])
+  @@index([collectedByUserId, paidAt])
+  @@index([settlementId])
+}
+
+model DoctorSettlement {
+  id               Int              @id @default(autoincrement())
+  doctorId         Int
+  approvedByUserId Int?
+  periodFrom       DateTime         @db.Date
+  periodTo         DateTime         @db.Date
+  patientCount     Int
+  totalDoctorFee   Decimal          @db.Decimal(12, 2)
+  status           SettlementStatus @default(PENDING)
+  createdAt        DateTime         @default(now())
+  paidAt           DateTime?
+
+  doctor     Doctor    @relation(fields: [doctorId], references: [id])
+  approvedBy User?     @relation(fields: [approvedByUserId], references: [id])
+  payments   Payment[]
+}
+
+model HospitalClosure {
+  id                  Int         @id @default(autoincrement())
+  createdByUserId     Int
+  closureDate         DateTime    @unique @db.Date
+  reason              String
+  closureType         ClosureType @default(FULL_DAY)
+  openFrom            String? // special hours
+  openTo              String?
+  closesChanneling    Boolean     @default(true)
+  closesOPD           Boolean     @default(true)
+  closesOnlineBooking Boolean     @default(true)
+  isPoya              Boolean     @default(false)
+  createdAt           DateTime    @default(now())
+
+  createdBy User @relation(fields: [createdByUserId], references: [id])
+}
+
+// ---------- Technical tables ----------
+
+model OtpCode {
+  id        Int       @id @default(autoincrement())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([phone])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+// "Close my day" on the cashier screen: cash counted vs system total
+model CashierDayClose {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  closeDate   DateTime @db.Date
+  cashCounted Decimal  @db.Decimal(12, 2)
+  systemCash  Decimal  @db.Decimal(12, 2)
+  difference  Decimal  @db.Decimal(12, 2)
+  note        String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([userId, closeDate])
+}

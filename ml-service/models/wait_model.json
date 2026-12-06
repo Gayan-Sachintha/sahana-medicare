@@ -1,0 +1,387 @@
+{
+  "model_name": "opd-wait-time",
+  "version": "v20261204.1716",
+  "algorithm": "Gradient boosting regressor",
+  "mae_minutes": 2.78,
+  "trained_at": "2026-12-04T17:16:35.689901+00:00",
+  "rows": 4431,
+  "features": [
+    "patients_ahead",
+    "doctors_on_duty",
+    "hour",
+    "weekday",
+    "avg_consult_mins",
+    "priority",
+    "is_holiday",
+    "arrivals_last_hour"
+  ],
+  "metrics": {
+    "test": {
+      "Baseline formula": {
+        "mae": 3.71,
+        "rmse": 5.7,
+        "r2": 0.87,
+        "within_10_min": 91.2
+      },
+      "Random forest regressor": {
+        "mae": 2.9,
+        "rmse": 4.06,
+        "r2": 0.934,
+        "within_10_min": 97.4,
+        "cv_mae": 2.79
+      },
+      "Gradient boosting regressor": {
+        "mae": 2.78,
+        "rmse": 3.92,
+        "r2": 0.938,
+        "within_10_min": 97.3,
+        "cv_mae": 2.76
+      }
+    },
+    "data_cleaning": {
+      "rows_in": 4431,
+      "dropped_missing": 0,
+      "dropped_duplicates": 0,
+      "dropped_invalid": 0,
+      "dropped_outliers": 0,
+      "rows_out": 4431,
+      "wait_mins": {
+        "mean": 13.6,
+        "median": 8.0,
+        "max": 91.0
+      }
+    },
+    "feature_importance": {
+      "patients_ahead": 0.854,
+      "hour": 0.098,
+      "doctors_on_duty": 0.029,
+      "arrivals_last_hour": 0.009,
+      "avg_consult_mins": 0.007,
+      "weekday": 0.003,
+      "priority": 0.001,
+      "is_holiday": 0.0
+    }
+  },
+  "hour_profile": {
+    "0-7": {
+      "patients_ahead": 0.03,
+      "arrivals": 3.58,
+      "consult": 6.31
+    },
+    "0-8": {
+      "patients_ahead": 0.21,
+      "arrivals": 8.78,
+      "consult": 6.73
+    },
+    "0-9": {
+      "patients_ahead": 0.13,
+      "arrivals": 10.87,
+      "consult": 6.57
+    },
+    "0-10": {
+      "patients_ahead": 0.0,
+      "arrivals": 8.29,
+      "consult": 6.58
+    },
+    "0-11": {
+      "patients_ahead": 0.0,
+      "arrivals": 1.83,
+      "consult": 6.7
+    },
+    "0-16": {
+      "patients_ahead": 0.0,
+      "arrivals": 1.84,
+      "consult": 6.0
+    },
+    "0-17": {
+      "patients_ahead": 0.35,
+      "arrivals": 5.56,
+      "consult": 6.23
+    },
+    "0-18": {
+      "patients_ahead": 0.77,
+      "arrivals": 6.97,
+      "consult": 6.18
+    },
+    "0-19": {
+      "patients_ahead": 0.06,
+      "arrivals": 4.06,
+      "consult": 6.65
+    },
+    "1-7": {
+      "patients_ahead": 0.22,
+      "arrivals": 5.54,
+      "consult": 5.95
+    },
+    "1-8": {
+      "patients_ahead": 1.48,
+      "arrivals": 14.98,
+      "consult": 6.15
+    },
+    "1-9": {
+      "patients_ahead": 7.73,
+      "arrivals": 25.38,
+      "consult": 6.26
+    },
+    "1-10": {
+      "patients_ahead": 7.23,
+      "arrivals": 17.86,
+      "consult": 6.46
+    },
+    "1-11": {
+      "patients_ahead": 0.09,
+      "arrivals": 4.91,
+      "consult": 6.55
+    },
+    "1-16": {
+      "patients_ahead": 0.4,
+      "arrivals": 2.77,
+      "consult": 6.06
+    },
+    "1-17": {
+      "patients_ahead": 1.4,
+      "arrivals": 8.16,
+      "consult": 6.63
+    },
+    "1-18": {
+      "patients_ahead": 5.44,
+      "arrivals": 13.23,
+      "consult": 6.96
+    },
+    "1-19": {
+      "patients_ahead": 6.45,
+      "arrivals": 11.57,
+      "consult": 6.64
+    },
+    "2-7": {
+      "patients_ahead": 0.21,
+      "arrivals": 4.05,
+      "consult": 6.31
+    },
+    "2-8": {
+      "patients_ahead": 0.89,
+      "arrivals": 12.17,
+      "consult": 6.53
+    },
+    "2-9": {
+      "patients_ahead": 2.85,
+      "arrivals": 18.59,
+      "consult": 6.47
+    },
+    "2-10": {
+      "patients_ahead": 1.17,
+      "arrivals": 12.32,
+      "consult": 6.82
+    },
+    "2-11": {
+      "patients_ahead": 0.0,
+      "arrivals": 2.5,
+      "consult": 7.5
+    },
+    "2-16": {
+      "patients_ahead": 0.26,
+      "arrivals": 3.06,
+      "consult": 6.25
+    },
+    "2-17": {
+      "patients_ahead": 0.91,
+      "arrivals": 7.16,
+      "consult": 6.94
+    },
+    "2-18": {
+      "patients_ahead": 3.63,
+      "arrivals": 12.42,
+      "consult": 6.51
+    },
+    "2-19": {
+      "patients_ahead": 2.62,
+      "arrivals": 8.54,
+      "consult": 6.81
+    },
+    "3-7": {
+      "patients_ahead": 0.15,
+      "arrivals": 3.98,
+      "consult": 6.41
+    },
+    "3-8": {
+      "patients_ahead": 1.06,
+      "arrivals": 12.66,
+      "consult": 6.65
+    },
+    "3-9": {
+      "patients_ahead": 3.61,
+      "arrivals": 20.1,
+      "consult": 6.33
+    },
+    "3-10": {
+      "patients_ahead": 0.92,
+      "arrivals": 12.79,
+      "consult": 6.31
+    },
+    "3-11": {
+      "patients_ahead": 0.0,
+      "arrivals": 7.25,
+      "consult": 6.61
+    },
+    "3-12": {
+      "patients_ahead": 0.0,
+      "arrivals": 2.0,
+      "consult": 6.1
+    },
+    "3-16": {
+      "patients_ahead": 0.15,
+      "arrivals": 2.74,
+      "consult": 5.94
+    },
+    "3-17": {
+      "patients_ahead": 1.53,
+      "arrivals": 7.1,
+      "consult": 6.57
+    },
+    "3-18": {
+      "patients_ahead": 2.42,
+      "arrivals": 10.03,
+      "consult": 6.62
+    },
+    "3-19": {
+      "patients_ahead": 0.74,
+      "arrivals": 7.24,
+      "consult": 6.35
+    },
+    "4-7": {
+      "patients_ahead": 0.19,
+      "arrivals": 4.9,
+      "consult": 6.29
+    },
+    "4-8": {
+      "patients_ahead": 0.73,
+      "arrivals": 12.66,
+      "consult": 6.42
+    },
+    "4-9": {
+      "patients_ahead": 1.33,
+      "arrivals": 16.38,
+      "consult": 6.41
+    },
+    "4-10": {
+      "patients_ahead": 0.48,
+      "arrivals": 13.63,
+      "consult": 6.68
+    },
+    "4-11": {
+      "patients_ahead": 0.0,
+      "arrivals": 4.17,
+      "consult": 6.87
+    },
+    "4-16": {
+      "patients_ahead": 0.15,
+      "arrivals": 2.76,
+      "consult": 6.19
+    },
+    "4-17": {
+      "patients_ahead": 0.64,
+      "arrivals": 7.04,
+      "consult": 6.23
+    },
+    "4-18": {
+      "patients_ahead": 3.23,
+      "arrivals": 11.62,
+      "consult": 6.31
+    },
+    "4-19": {
+      "patients_ahead": 4.04,
+      "arrivals": 9.33,
+      "consult": 6.61
+    },
+    "5-7": {
+      "patients_ahead": 0.33,
+      "arrivals": 4.75,
+      "consult": 6.42
+    },
+    "5-8": {
+      "patients_ahead": 1.94,
+      "arrivals": 16.05,
+      "consult": 6.29
+    },
+    "5-9": {
+      "patients_ahead": 6.24,
+      "arrivals": 23.38,
+      "consult": 6.59
+    },
+    "5-10": {
+      "patients_ahead": 3.76,
+      "arrivals": 15.1,
+      "consult": 6.72
+    },
+    "5-11": {
+      "patients_ahead": 1.0,
+      "arrivals": 7.5,
+      "consult": 6.4
+    },
+    "5-16": {
+      "patients_ahead": 0.35,
+      "arrivals": 3.52,
+      "consult": 6.11
+    },
+    "5-17": {
+      "patients_ahead": 2.05,
+      "arrivals": 9.71,
+      "consult": 6.74
+    },
+    "5-18": {
+      "patients_ahead": 4.94,
+      "arrivals": 13.11,
+      "consult": 6.45
+    },
+    "5-19": {
+      "patients_ahead": 5.13,
+      "arrivals": 10.21,
+      "consult": 6.61
+    },
+    "6-7": {
+      "patients_ahead": 0.12,
+      "arrivals": 3.63,
+      "consult": 5.8
+    },
+    "6-8": {
+      "patients_ahead": 1.14,
+      "arrivals": 12.29,
+      "consult": 6.61
+    },
+    "6-9": {
+      "patients_ahead": 3.65,
+      "arrivals": 20.44,
+      "consult": 6.45
+    },
+    "6-10": {
+      "patients_ahead": 2.54,
+      "arrivals": 15.62,
+      "consult": 6.92
+    },
+    "6-11": {
+      "patients_ahead": 0.0,
+      "arrivals": 5.0,
+      "consult": 6.27
+    },
+    "6-16": {
+      "patients_ahead": 0.15,
+      "arrivals": 2.5,
+      "consult": 5.76
+    },
+    "6-17": {
+      "patients_ahead": 0.99,
+      "arrivals": 7.29,
+      "consult": 6.04
+    },
+    "6-18": {
+      "patients_ahead": 3.57,
+      "arrivals": 12.24,
+      "consult": 6.29
+    },
+    "6-19": {
+      "patients_ahead": 2.7,
+      "arrivals": 8.09,
+      "consult": 6.6
+    }
+  }
+}
