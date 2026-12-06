@@ -1,0 +1,359 @@
+erDiagram
+  User {
+    Int id PK
+    String fullName
+    String email UK
+    String phone
+    String passwordHash
+    enum role
+    Boolean isActive
+    DateTime createdAt
+    DateTime lastLoginAt
+  }
+  Patient {
+    Int id PK
+    String fullName
+    String nic UK
+    String phone UK
+    String email
+    DateTime dateOfBirth
+    enum gender
+    enum preferredLanguage
+    String passwordHash
+    String bloodGroup
+    String allergies
+    String address
+    DateTime createdAt
+  }
+  Specialty {
+    Int id PK
+    String nameEn UK
+    String nameSi
+    String nameTa
+    String description
+    String keywords
+  }
+  Doctor {
+    Int id PK
+    Int userId FK,UK
+    Int specialtyId FK
+    String title
+    String fullName
+    enum gender
+    String photoUrl
+    String slmcRegNo UK
+    String qualifications
+    Int experienceYears
+    String bioEn
+    String bioSi
+    String bioTa
+    String languagesSpoken
+    Decimal channelingPrice
+    Decimal doctorSharePercent
+    Int avgConsultMins
+    Boolean isActive
+    Boolean isVisibleToPatients
+    DateTime profileUpdatedAt
+  }
+  DoctorSchedule {
+    Int id PK
+    Int doctorId FK
+    Int dayOfWeek
+    String startTime
+    String endTime
+    String roomNo
+    Int maxPatients
+    Boolean isActive
+  }
+  ChannelSession {
+    Int id PK
+    Int doctorId FK
+    Int scheduleId FK
+    DateTime sessionDate
+    String startTime
+    String endTime
+    String roomNo
+    Int maxPatients
+    Int bookedCount
+    Int currentNo
+    enum status
+    String cancelReason
+  }
+  Appointment {
+    Int id PK
+    String referenceNo UK
+    Int patientId FK
+    Int sessionId FK
+    Int serviceId FK
+    Int bookedByUserId FK
+    Int chatSessionId FK
+    Int appointmentNo
+    DateTime bookingDate
+    String timeSlot
+    enum bookingChannel
+    enum status
+    Decimal price
+    Decimal doctorSharePercent
+    String notes
+    DateTime createdAt
+    DateTime checkedInAt
+    DateTime cancelledAt
+    String cancelReason
+  }
+  ChatSession {
+    Int id PK
+    Int patientId FK
+    enum language
+    enum inputMode
+    String provider
+    Json state
+    DateTime startedAt
+    DateTime endedAt
+  }
+  ChatMessage {
+    Int id PK
+    Int chatSessionId FK
+    Int suggestedSpecialtyId FK
+    enum sender
+    String messageText
+    String audioUrl
+    String detectedIntent
+    Json cards
+    DateTime createdAt
+  }
+  KnowledgeDocument {
+    Int id PK
+    Int uploadedByUserId FK
+    Int specialtyId FK
+    String title
+    String content
+    enum language
+    String vectorId FK
+    DateTime updatedAt
+  }
+  OpdSession {
+    Int id PK
+    Int doctorId FK
+    DateTime sessionDate
+    enum shift
+    String department
+    String roomNo
+    Int doctorsOnDuty
+    String tokenPrefix
+    enum status
+  }
+  OpdQueueEntry {
+    Int id PK
+    Int opdSessionId FK
+    Int patientId FK
+    Int tokenNo
+    enum priority
+    DateTime arrivalTime
+    DateTime consultStartTime
+    DateTime consultEndTime
+    enum status
+  }
+  QueuePrediction {
+    Int id PK
+    Int queueEntryId FK
+    Int modelId FK
+    Int queuePosition
+    Float predictedWaitMins
+    Float actualWaitMins
+    DateTime predictedAt
+  }
+  MlModel {
+    Int id PK
+    String modelName
+    String version
+    String algorithm
+    Float maeMinutes
+    Json metrics
+    DateTime trainedAt
+    Boolean isActive
+  }
+  Notification {
+    Int id PK
+    Int patientId FK
+    Int appointmentId FK
+    Int queueEntryId FK
+    enum channel
+    enum type
+    enum language
+    String recipient
+    String subject
+    String message
+    enum status
+    String error
+    Int attempts
+    DateTime createdAt
+    DateTime sentAt
+  }
+  Consultation {
+    Int id PK
+    Int doctorId FK
+    Int patientId FK
+    Int appointmentId FK,UK
+    Int queueEntryId FK,UK
+    String symptoms
+    String diagnosis
+    String doctorNotes
+    DateTime followUpDate
+    DateTime createdAt
+  }
+  PrescriptionItem {
+    Int id PK
+    Int consultationId FK
+    String medicineName
+    String dosage
+    String frequency
+    Int durationDays
+  }
+  DoctorLeave {
+    Int id PK
+    Int doctorId FK
+    DateTime fromDate
+    DateTime toDate
+    String reason
+    enum status
+    Int approvedByUserId FK
+    DateTime createdAt
+    DateTime decidedAt
+  }
+  AuditLog {
+    Int id PK
+    Int userId FK
+    String action
+    String tableName
+    String recordId FK
+    Json oldValue
+    Json newValue
+    DateTime changedAt
+  }
+  Service {
+    Int id PK
+    Int createdByUserId FK
+    String name
+    String nameSi
+    String nameTa
+    String description
+    enum category
+    Decimal price
+    Decimal doctorSharePercent
+    Int durationMin
+    Int dailyLimit
+    Boolean isOnlineBookable
+    Boolean needsDoctor
+    String preparation
+    Boolean isActive
+  }
+  Payment {
+    Int id PK
+    String receiptNo UK
+    Int appointmentId FK
+    Int queueEntryId FK
+    Int collectedByUserId FK
+    Int settlementId FK
+    Decimal amount
+    Decimal doctorFee
+    Decimal hospitalFee
+    enum method
+    enum status
+    String refundReason
+    Int refundRequestedByUserId FK
+    Int refundApprovedByUserId FK
+    DateTime paidAt
+    DateTime refundedAt
+  }
+  DoctorSettlement {
+    Int id PK
+    Int doctorId FK
+    Int approvedByUserId FK
+    DateTime periodFrom
+    DateTime periodTo
+    Int patientCount
+    Decimal totalDoctorFee
+    enum status
+    DateTime createdAt
+    DateTime paidAt
+  }
+  HospitalClosure {
+    Int id PK
+    Int createdByUserId FK
+    DateTime closureDate UK
+    String reason
+    enum closureType
+    String openFrom
+    String openTo
+    Boolean closesChanneling
+    Boolean closesOPD
+    Boolean closesOnlineBooking
+    Boolean isPoya
+    DateTime createdAt
+  }
+  OtpCode {
+    Int id PK
+    String phone
+    String codeHash
+    DateTime expiresAt
+    Int attempts
+    DateTime usedAt
+    DateTime createdAt
+  }
+  Setting {
+    String key PK
+    Json value
+    DateTime updatedAt
+  }
+  CashierDayClose {
+    Int id PK
+    Int userId FK
+    DateTime closeDate
+    Decimal cashCounted
+    Decimal systemCash
+    Decimal difference
+    String note
+    DateTime createdAt
+  }
+  User ||--o| Doctor : "user"
+  Specialty ||--o{ Doctor : "specialty"
+  Doctor ||--o{ DoctorSchedule : "doctor"
+  Doctor ||--o{ ChannelSession : "doctor"
+  DoctorSchedule |o--o{ ChannelSession : "schedule"
+  Patient ||--o{ Appointment : "patient"
+  ChannelSession |o--o{ Appointment : "session"
+  Service |o--o{ Appointment : "service"
+  User |o--o{ Appointment : "bookedBy"
+  ChatSession |o--o{ Appointment : "chatSession"
+  Patient |o--o{ ChatSession : "patient"
+  ChatSession ||--o{ ChatMessage : "chatSession"
+  Specialty |o--o{ ChatMessage : "suggestedSpecialty"
+  User ||--o{ KnowledgeDocument : "uploadedBy"
+  Specialty |o--o{ KnowledgeDocument : "specialty"
+  Doctor |o--o{ OpdSession : "doctor"
+  OpdSession ||--o{ OpdQueueEntry : "opdSession"
+  Patient ||--o{ OpdQueueEntry : "patient"
+  OpdQueueEntry ||--o{ QueuePrediction : "queueEntry"
+  MlModel |o--o{ QueuePrediction : "model"
+  Patient |o--o{ Notification : "patient"
+  Appointment |o--o{ Notification : "appointment"
+  OpdQueueEntry |o--o{ Notification : "queueEntry"
+  Doctor ||--o{ Consultation : "doctor"
+  Patient ||--o{ Consultation : "patient"
+  Appointment |o--o| Consultation : "appointment"
+  OpdQueueEntry |o--o| Consultation : "queueEntry"
+  Consultation ||--o{ PrescriptionItem : "consultation"
+  Doctor ||--o{ DoctorLeave : "doctor"
+  User |o--o{ DoctorLeave : "approvedBy"
+  User |o--o{ AuditLog : "user"
+  User ||--o{ Service : "createdBy"
+  Appointment |o--o{ Payment : "appointment"
+  OpdQueueEntry |o--o{ Payment : "queueEntry"
+  User ||--o{ Payment : "collectedBy"
+  User |o--o{ Payment : "refundRequestedBy"
+  User |o--o{ Payment : "refundApprovedBy"
+  DoctorSettlement |o--o{ Payment : "settlement"
+  Doctor ||--o{ DoctorSettlement : "doctor"
+  User |o--o{ DoctorSettlement : "approvedBy"
+  User ||--o{ HospitalClosure : "createdBy"
+  User ||--o{ CashierDayClose : "user"

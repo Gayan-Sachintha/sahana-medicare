@@ -1,0 +1,38 @@
+flowchart LR
+  subgraph Users
+    P["Patient<br/>web / mobile browser<br/>si · en · ta"]
+    S["Staff<br/>Admin · Doctor · Cashier · Reception"]
+  end
+  subgraph Web["Web app (React, served by nginx)"]
+    PW["Patient pages<br/>doctors · booking · queue<br/>AI chat · voice"]
+    SP["Staff portals"]
+    SR["Web Speech API<br/>speech to text / text to speech"]
+  end
+  subgraph API["API server (Node.js, Express, Prisma)"]
+    AUTH["Auth<br/>JWT · SMS code · roles"]
+    BK["Booking & sessions"]
+    Q["OPD queue"]
+    PAY["Payments · payouts · revenue"]
+    BOT["Chatbot engine<br/>tools + RAG (BM25)<br/>safety filter"]
+    NOTI["Notifications<br/>+ scheduled jobs"]
+  end
+  DB[("PostgreSQL")]
+  ML["ML service (FastAPI)<br/>wait-time model"]
+  CL["Claude API"]
+  OFF["Offline assistant<br/>(fallback)"]
+  SMS["SMS gateway<br/>Notify.lk"]
+  MAIL["Email (SMTP)"]
+  BKP[("Nightly backups<br/>14 d · 8 w · 12 m")]
+
+  P --> PW
+  P --> SR
+  S --> SP
+  PW -->|HTTPS /api| API
+  SP -->|HTTPS /api| API
+  API --> DB
+  Q -->|predict wait| ML
+  BOT -->|messages + tools| CL
+  BOT -.->|if Claude fails| OFF
+  NOTI --> SMS
+  NOTI --> MAIL
+  DB -->|pg_dump 2:00 AM| BKP

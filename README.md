@@ -9,6 +9,10 @@ Hospital channeling and OPD queue system for Sahana Hospital (final year project
 - No online payment. Patients pay at the counter, and the cashier issues the receipt.
 - SMS and email notifications.
 
+## Documentation
+
+- [Architecture and database diagrams](docs/architecture.md): system, deployment, ER diagram, booking and queue flows
+
 ## Project structure
 
 | Folder | What it is | Tech |
@@ -173,8 +177,14 @@ python train.py data/opd_clean.csv
 
 ## Tests
 
-```bash
-cd backend && npm run typecheck
-cd frontend && npm run build && npm run lint
-node tests/e2e/flow.mjs && node tests/e2e/sec.mjs     # with the API running, see tests/e2e/README.md
-```
+Every pull request runs all of these on GitHub Actions (`.github/workflows/ci.yml`).
+
+| What | Command | Count |
+|---|---|---|
+| Backend unit tests (phone numbers, dates, fee split, danger signs, language detection, RAG) + type check | `cd backend && npm test && npm run typecheck` | 8 |
+| Frontend unit tests (components, SMS sign-in, API errors, Sinhala/Tamil translations complete) | `cd frontend && npm test` | 23 |
+| ML service tests (token, predictions, bad input) | `cd ml-service && pip install -r requirements-dev.txt && pytest -q` | 6 |
+| Browser end-to-end (Playwright): every page for every role, language switch, booking, AI chat booking, cashier payment, access control, mobile layout | `cd frontend && npx playwright test` | 15 |
+| API scripts (security matrix, load test) | see `tests/e2e/README.md` | |
+
+The browser tests need the API (`OTP_DEV_ECHO=true OTP_IP_LIMIT=1000`) and the web app running with demo data.
