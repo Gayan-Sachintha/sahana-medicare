@@ -39,3 +39,10 @@ export const zPassword = z
   .max(72)
   .regex(/[A-Za-z]/, 'Password must have a letter')
   .regex(/\d/, 'Password must have a number');
+
+/** Picture address: only http(s) links, so a "javascript:" or "data:" address can never reach a page. */
+export const zPhotoUrl = z
+  .string()
+  .max(500)
+  .url()
+  .refine((s) => /^https?:\/\//i.test(s), 'Use an http or https link');

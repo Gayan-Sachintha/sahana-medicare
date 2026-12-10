@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { forgetStaff, requireStaff, staff } from '../middleware/auth.js';
-import { body, idParam, parseQuery, zDate, zPassword, zTime } from '../middleware/validate.js';
+import { body, idParam, parseQuery, zDate, zPassword, zPhotoUrl, zTime } from '../middleware/validate.js';
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { addDays, dateOnly, dateStr, localDayRange, localHour, localWeekday, todayStr, ymd } from '../lib/dates.js';
 import { audit } from '../lib/audit.js';
@@ -112,7 +112,7 @@ const doctorInput = z.object({
   slmcRegNo: z.string().min(2).max(30),
   qualifications: z.string().min(2).max(300),
   experienceYears: z.number().int().min(0).max(70).default(0),
-  photoUrl: z.string().url().optional().or(z.literal('')),
+  photoUrl: zPhotoUrl.optional().or(z.literal('')),
   bioEn: z.string().max(2000).optional(), bioSi: z.string().max(2000).optional(), bioTa: z.string().max(2000).optional(),
   languagesSpoken: z.array(z.enum(['si', 'en', 'ta'])).min(1).default(['si', 'en']),
   channelingPrice: z.number().min(0),
@@ -698,7 +698,7 @@ adminRouter.put(
     if (id === staff(req).userId && (req.body.isActive === false || (req.body.role && req.body.role !== 'ADMIN'))) throw badRequest('You cannot remove your own admin access');
     if (old.role === 'DOCTOR' && req.body.role) throw badRequest('Change doctors from Doctors & Schedules');
     const { password, ...rest } = req.body;
-    const u = await prisma.user.update({ where: { id }, data: { ...rest, ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}) } });
+    const u = await prisma.user.update({ where: { id }, data: { ...rest, ...(password ? { passwordHash: await bcrypt.hash(password, 10), passwordChangedAt: new Date(Math.floor(Date.now() / 1000) * 1000) } : {}) } });
     forgetStaff(id);
     await audit(staff(req).userId, password ? 'update_with_password' : 'update', 'User', id, old, u);
     const { passwordHash: _p, ...safe } = u;

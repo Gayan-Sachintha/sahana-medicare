@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireStaff, staff } from '../middleware/auth.js';
-import { body, idParam, parseQuery, zDate } from '../middleware/validate.js';
+import { body, idParam, parseQuery, zDate, zPhotoUrl } from '../middleware/validate.js';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
 import { addDays, dateOnly, dateStr, todayStr } from '../lib/dates.js';
 import { appointmentInclude, shapeAppointment } from '../services/booking.js';
@@ -182,7 +182,7 @@ doctorRouter.put(
   '/profile',
   body(
     z.object({
-      photoUrl: z.string().url().max(500).optional().or(z.literal('')),
+      photoUrl: zPhotoUrl.optional().or(z.literal('')),
       qualifications: z.string().min(2).max(300).optional(),
       experienceYears: z.number().int().min(0).max(70).optional(),
       bioEn: z.string().max(2000).optional(),

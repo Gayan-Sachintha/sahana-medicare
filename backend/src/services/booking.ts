@@ -1,7 +1,8 @@
 import { clearCache } from '../lib/cache.js';
 import type { BookingChannel, Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
-import { badRequest, conflict, notFound } from '../lib/errors.js';
+import { badRequest, conflict, HttpError, notFound } from '../lib/errors.js';
+import { config } from '../config.js';
 import { dateOnly, dateStr, fromMinutes, hm, todayStr, toMinutes } from '../lib/dates.js';
 import { getClosure, closureBlocks } from './closures.js';
 import { notifyAppointment } from './notify/index.js';
@@ -36,7 +37,22 @@ export async function findOrCreatePatient(input: { fullName: string; phone: stri
 }
 
 /** Book a channeling appointment. Uses a row lock so two people cannot take the same number. */
+/**
+ * One patient cannot hold more than MAX_ACTIVE_ONLINE_BOOKINGS upcoming online bookings, so nobody can
+ * take all the numbers of a doctor from the website or the chatbot. Staff bookings (phone, walk-in) are not limited.
+ */
+async function checkOnlineBookingLimit(input: BookBase) {
+  if (!ONLINE.includes(input.channel)) return;
+  const active = await prisma.appointment.count({
+    where: { patientId: input.patientId, status: { in: ['BOOKED', 'CHECKED_IN'] }, bookingChannel: { in: ONLINE }, bookingDate: { gte: dateOnly(todayStr()) } },
+  });
+  if (active >= config.maxActiveOnlineBookings) {
+    throw new HttpError(429, `You already have ${active} upcoming bookings. Please attend or cancel one first, or call the hospital.`);
+  }
+}
+
 export async function bookChanneling(input: BookBase & { sessionId: number; serviceId?: number | null; appointmentNo?: number }) {
+  await checkOnlineBookingLimit(input);
   const appt = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "ChannelSession" WHERE id = ${input.sessionId} FOR UPDATE`;
     const session = await tx.channelSession.findUnique({ where: { id: input.sessionId }, include: { doctor: true } });
@@ -127,6 +143,7 @@ export async function serviceSlots(serviceId: number, date: string) {
 
 /** Book a service (lab test, scan...) that has no doctor session. */
 export async function bookService(input: BookBase & { serviceId: number; date: string; timeSlot: string }) {
+  await checkOnlineBookingLimit(input);
   const svc = await prisma.service.findUnique({ where: { id: input.serviceId } });
   if (!svc || !svc.isActive) throw notFound('Service not found');
   if (svc.needsDoctor) throw badRequest('This service needs a doctor session. Choose a session instead.');

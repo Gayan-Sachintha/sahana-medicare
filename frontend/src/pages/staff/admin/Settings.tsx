@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../../../auth/AuthContext';
 import { Badge, Button, Card, Field, Input, Loading, Modal, PageHeader, Select, Tabs, Toast } from '../../../components/ui';
 import { useToast } from '../../../components/useToast';
-import { api, errMsg } from '../../../lib/api';
+import { api, errMsg, tokens } from '../../../lib/api';
 import { dateTime } from '../../../lib/format';
 
 type S = Record<string, string | number | boolean>;
@@ -321,7 +321,13 @@ function AuditLog() {
 export function ChangePassword() {
   const { staff } = useAuth();
   const [f, setF] = useState({ currentPassword: '', newPassword: '', confirm: '' });
-  const m = useMutation({ mutationFn: () => api('/auth/staff/change-password', { body: { currentPassword: f.currentPassword, newPassword: f.newPassword }, auth: 'staff' }), onSuccess: () => setF({ currentPassword: '', newPassword: '', confirm: '' }) });
+  const m = useMutation({ mutationFn: () => api<{ ok: boolean; token?: string }>('/auth/staff/change-password', { body: { currentPassword: f.currentPassword, newPassword: f.newPassword }, auth: 'staff' }),
+    onSuccess: (r) => {
+      // the old token stops working after a password change; keep this browser signed in with the new one
+      if (r.token) tokens.set('staff', r.token);
+      setF({ currentPassword: '', newPassword: '', confirm: '' });
+    },
+  });
   return (
     <Card className="max-w-md p-6">
       <p className="mb-4 text-sm text-subtle">Signed in as {staff?.email}</p>

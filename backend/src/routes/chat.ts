@@ -23,9 +23,14 @@ async function loadOwned(req: Parameters<Parameters<typeof chatRouter.get>[1]>[0
   if (!s) throw notFound('Chat not found');
   const key = req.header('x-chat-key');
   const state = (s.state as { key?: string } | null) ?? {};
-  const isOwner = (req.auth?.kind === 'patient' && s.patientId === req.auth.patientId) || (key && key === state.key);
+  const isOwner = (req.auth?.kind === 'patient' && s.patientId === req.auth.patientId) || sameSecret(key, state.key);
   if (!isOwner) throw forbidden();
   return s;
+}
+
+function sameSecret(a: string | undefined, b: string | undefined) {
+  if (!a || !b || a.length !== b.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 }
 
 async function currentPatient(req: { auth?: { kind: string; patientId?: number } }) {

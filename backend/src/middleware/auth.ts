@@ -56,15 +56,17 @@ export function requirePatient(req: Request, res: Response, next: NextFunction) 
 }
 
 /** Staff only, optionally limited to some roles. ADMIN always passes. */
-const staffCache = new Map<number, { at: number; active: boolean; role: Role }>();
-async function staffStillValid(a: StaffToken) {
+const staffCache = new Map<number, { at: number; active: boolean; role: Role; pwdAt: number }>();
+async function staffStillValid(a: StaffToken & { iat?: number }) {
   let c = staffCache.get(a.userId);
   if (!c || Date.now() - c.at > 60_000) {
-    const u = await prisma.user.findUnique({ where: { id: a.userId }, select: { isActive: true, role: true } });
-    c = { at: Date.now(), active: !!u?.isActive, role: (u?.role ?? a.role) as Role };
+    const u = await prisma.user.findUnique({ where: { id: a.userId }, select: { isActive: true, role: true, passwordChangedAt: true } });
+    c = { at: Date.now(), active: !!u?.isActive, role: (u?.role ?? a.role) as Role, pwdAt: u?.passwordChangedAt ? Math.floor(u.passwordChangedAt.getTime() / 1000) : 0 };
     staffCache.set(a.userId, c);
   }
-  return c.active && c.role === a.role;
+  // tokens signed before the last password change are no longer accepted (a stolen token stops working)
+  const issuedBeforePasswordChange = c.pwdAt > 0 && (a.iat ?? 0) < c.pwdAt;
+  return c.active && c.role === a.role && !issuedBeforePasswordChange;
 }
 
 /** Call after changing a staff account so the change applies at once. */

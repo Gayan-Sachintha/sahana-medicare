@@ -41,7 +41,20 @@ export const config = {
   },
   mlServiceUrl: process.env.ML_SERVICE_URL ?? 'http://localhost:8000',
   mlToken: process.env.ML_API_TOKEN ?? '',
+  // Which proxies may set X-Forwarded-For (the client address used by rate limits).
+  // Default: only proxies on a private network (the nginx web container, a hospital reverse proxy).
+  // A client on the internet can then not fake its address to get around the sign-in limits.
+  trustProxy: trustProxySetting(process.env.TRUST_PROXY),
+  // Most upcoming online bookings (web, chat, voice) one patient may hold at once (stops number hoarding)
+  maxActiveOnlineBookings: Number(process.env.MAX_ACTIVE_ONLINE_BOOKINGS ?? 6),
 };
+
+function trustProxySetting(v: string | undefined): boolean | number | string {
+  if (v === undefined || v === '') return 'loopback, linklocal, uniquelocal';
+  if (/^(true|false)$/i.test(v)) return v.toLowerCase() === 'true';
+  if (/^\d+$/.test(v)) return Number(v);
+  return v;
+}
 
 /** Stop the server from starting with unsafe settings in production. */
 export function checkConfig() {
@@ -53,6 +66,9 @@ export function checkConfig() {
       warnings.push('OTP_DEV_ECHO is ignored in production (sign-in codes are only sent by SMS)');
       config.otpDevEcho = false;
     }
+    if (!config.mlToken || /change-me/i.test(config.mlToken)) problems.push('ML_API_TOKEN must be set to a random secret (the same value in the ML service)');
+    if (config.trustProxy === true) warnings.push('TRUST_PROXY=true trusts every X-Forwarded-For header: clients can fake their address and get around rate limits');
+    if (/:\/\/postgres:postgres@/.test(process.env.DATABASE_URL ?? '')) warnings.push('DATABASE_URL uses the default postgres password: set POSTGRES_PASSWORD');
     if (config.sms.provider === 'console') warnings.push('SMS_PROVIDER=console: SMS messages are only printed to the log');
   }
   if (config.llm.provider === 'anthropic' && !config.llm.apiKey) warnings.push('LLM_PROVIDER=anthropic but ANTHROPIC_API_KEY is empty: chat will use the offline assistant');

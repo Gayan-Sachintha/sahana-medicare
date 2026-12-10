@@ -158,6 +158,8 @@ model User {
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   lastLoginAt  DateTime?
+  /// sign-in tokens issued before this time stop working (set when the password changes)
+  passwordChangedAt DateTime?
 
   doctor                Doctor?
   bookedAppointments    Appointment[]       @relation("BookedBy")
