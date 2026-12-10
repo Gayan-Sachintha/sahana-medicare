@@ -6,6 +6,8 @@
 # Optional: BACKUP_COPY_CMD is run with the file path as $1 to copy it off this machine
 # (for example to Google Drive with rclone). A backup on the same disk as the database is not enough.
 set -eu
+# backups hold patient data: only the owner may read them
+umask 077
 
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 KEEP_DAILY="${KEEP_DAILY:-14}"

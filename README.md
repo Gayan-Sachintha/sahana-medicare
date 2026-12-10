@@ -111,6 +111,15 @@ Text chat and voice booking use the same "brain" (`backend/src/services/chatbot/
 - Audit log of every change by staff (old and new values, password hashes removed).
 - The ML service is not published outside Docker and needs `ML_API_TOKEN`.
 - Secrets live in `.env`, which is not committed.
+- Rate limits use the real client address: `X-Forwarded-For` is only believed from proxies on a private network (`TRUST_PROXY`, default `loopback, linklocal, uniquelocal`), so a fake header cannot get around them. Password guessing is also limited per account from any address (30 wrong tries per hour, `LOGIN_ACCOUNT_LIMIT`).
+- Changing a password (or an admin reset) signs that person out on every other device: older tokens are refused.
+- A doctor sees medical history only for patients who booked or queued with them, on every route.
+- Picture links must be `http(s)`, so a `javascript:` or `data:` link can never be stored.
+- One patient can hold at most 6 upcoming online bookings (`MAX_ACTIVE_ONLINE_BOOKINGS`), so nobody can take all of a doctor's numbers. Staff phone and walk-in bookings are not limited.
+- With `NODE_ENV=production` the API refuses to start without a strong `JWT_SECRET` and a real `ML_API_TOKEN`, and warns about the default database password. Set `POSTGRES_PASSWORD` and `ML_API_TOKEN` in a `.env` file next to `docker-compose.yml`.
+- docker-compose publishes the API only on `127.0.0.1`; everyone else goes through the web server.
+- Backup files are readable by their owner only.
+- Attack tests: `tests/e2e/attack.mjs` (runs in CI) and `tests/e2e/sec.mjs`.
 
 ## Performance
 

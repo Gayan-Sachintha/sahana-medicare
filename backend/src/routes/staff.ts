@@ -242,8 +242,15 @@ staffRouter.get('/patients/:id', async (req, res) => {
   const p = await prisma.patient.findUnique({ where: { id } });
   if (!p) throw notFound();
   const appts = await prisma.appointment.findMany({ where: { patientId: id }, include: appointmentInclude, orderBy: { bookingDate: 'desc' }, take: 50 });
-  // medical history only for doctors and admins
-  const medical = s.role === 'DOCTOR' || s.role === 'ADMIN';
+  // medical history only for admins and for a doctor who has seen or will see this patient
+  let medical = s.role === 'ADMIN';
+  if (s.role === 'DOCTOR' && s.doctorId) {
+    const [linked, linkedOpd] = await Promise.all([
+      prisma.appointment.count({ where: { patientId: id, session: { doctorId: s.doctorId } } }),
+      prisma.opdQueueEntry.count({ where: { patientId: id, opdSession: { doctorId: s.doctorId } } }),
+    ]);
+    medical = linked + linkedOpd > 0;
+  }
   const consultations = medical
     ? await prisma.consultation.findMany({
         where: { patientId: id },

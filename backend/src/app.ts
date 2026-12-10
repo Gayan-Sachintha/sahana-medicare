@@ -20,7 +20,7 @@ import { errorHandler, notFoundHandler } from './middleware/error.js';
 
 export function createApp() {
   const app = express();
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.trustProxy);
   app.disable('x-powered-by');
   // every request gets an id; it is returned in the X-Request-Id header and printed with errors
   app.use((req, res, next) => {

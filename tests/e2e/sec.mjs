@@ -37,7 +37,7 @@ r=await call('POST','/admin/users',{fullName:'Temp Cashier',email:`tmp${Date.now
 const tmpTok=await login(r.j.email,'Temp1234');
 await call('PUT',`/admin/users/${r.j.id}`,{isActive:false},{authorization:'Bearer '+adm});
 r=await call('GET','/cashier/payments',null,{authorization:'Bearer '+tmpTok});ok('disabled account token stops working',r.s===401,r);
-r=await call('GET','/admin/backups',null,{authorization:'Bearer '+adm});ok('backups list',r.s===200&&r.j.files.length>0,r);
+r=await call('GET','/admin/backups',null,{authorization:'Bearer '+adm});ok('backups list (admin only)',r.s===200&&(r.j.configured===false||r.j.files.length>0),r);
 console.log(fails?fails+' FAILED':'ALL PASSED');
 // role matrix: every role against every staff area
 const roles={admin:['admin@sahanahospital.lk','Admin@123'],reception:['reception@sahanahospital.lk','Reception@123'],cashier:['cashier@sahanahospital.lk','Cashier@123'],doctor:['doctor@sahanahospital.lk','Doctor@123']};

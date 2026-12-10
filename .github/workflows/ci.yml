@@ -84,6 +84,8 @@ jobs:
       - name: Playwright
         working-directory: frontend
         run: npx playwright test
+      - name: Security attack tests
+        run: node tests/e2e/attack.mjs
       - name: Logs on failure
         if: failure()
         run: tail -100 api.log web.log

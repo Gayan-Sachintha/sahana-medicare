@@ -5,7 +5,7 @@ import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { body, zPassword, zPhone } from '../middleware/validate.js';
-import { requireAuth, signToken, staff } from '../middleware/auth.js';
+import { forgetStaff, requireAuth, signToken, staff } from '../middleware/auth.js';
 import { badRequest, HttpError, unauthorized } from '../lib/errors.js';
 import { normalizePhone } from '../lib/phone.js';
 import { notify } from '../services/notify/index.js';
@@ -25,6 +25,17 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Too many wrong attempts. Try again in 15 minutes.' },
 });
+// Second limit per account from ANY address: someone guessing one password from many machines is
+// still stopped. Higher than the per-IP limit so a guesser cannot easily lock real staff out.
+const accountLimiter = rateLimit({
+  windowMs: 60 * 60_000,
+  limit: Number(process.env.LOGIN_ACCOUNT_LIMIT ?? 30),
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => `acct:${String(req.body?.email ?? req.body?.phone ?? '').toLowerCase().slice(0, 100)}`,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many wrong attempts on this account. Try again in an hour or ask the admin.' },
+});
 // OTP_IP_LIMIT can be raised for automated tests (many test patients from one machine)
 const otpLimiter = rateLimit({ windowMs: 10 * 60_000, limit: Number(process.env.OTP_IP_LIMIT ?? 5), standardHeaders: true, legacyHeaders: false, message: { error: 'Too many codes requested. Try again in 10 minutes.' } });
 
@@ -35,7 +46,7 @@ export function staffTokenFor(u: { id: number; role: string; fullName: string; d
 }
 
 // ---- Staff (admin, reception, cashier, doctor): email + password ----
-authRouter.post('/staff/login', loginLimiter, body(z.object({ email: z.string().email(), password: z.string().min(1) })), async (req, res) => {
+authRouter.post('/staff/login', loginLimiter, accountLimiter, body(z.object({ email: z.string().email(), password: z.string().min(1) })), async (req, res) => {
   const user = await prisma.user.findUnique({ where: { email: req.body.email.toLowerCase() }, include: { doctor: { select: { id: true } } } });
   if (!user || !user.isActive || !(await bcrypt.compare(req.body.password, user.passwordHash))) throw unauthorized('Wrong email or password');
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -50,9 +61,16 @@ authRouter.post('/staff/change-password', requireAuth, body(z.object({ currentPa
   if (s.kind !== 'staff') throw unauthorized();
   const user = await prisma.user.findUniqueOrThrow({ where: { id: s.userId } });
   if (!(await bcrypt.compare(req.body.currentPassword, user.passwordHash))) throw badRequest('Current password is wrong');
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(req.body.newPassword, 10) } });
+  // older tokens (other browsers, a stolen token) stop working; this browser gets a fresh token
+  const changedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await bcrypt.hash(req.body.newPassword, 10), passwordChangedAt: changedAt },
+    include: { doctor: { select: { id: true } } },
+  });
+  forgetStaff(user.id);
   await audit(user.id, 'change_password', 'User', user.id);
-  res.json({ ok: true });
+  res.json({ ok: true, token: staffTokenFor(updated) });
 });
 
 // ---- Patients: phone number + SMS code ----
@@ -96,6 +114,7 @@ authRouter.post(
 authRouter.post(
   '/patient/verify',
   loginLimiter,
+  accountLimiter,
   body(
     z.object({
       phone: zPhone,
