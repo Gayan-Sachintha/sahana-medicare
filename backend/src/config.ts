@@ -15,6 +15,9 @@ export const config = {
   port: Number(process.env.PORT ?? 4000),
   jwtSecret: process.env.JWT_SECRET ?? 'dev-secret-please-change',
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
+  // Sites allowed to call the API from a browser (CORS). APP_URL may list several, comma-separated,
+  // e.g. https://sahana-medicare.vercel.app,https://www.sahanahospital.lk
+  corsOrigins: corsOrigins(process.env.APP_URL ?? 'http://localhost:5173'),
   tz: process.env.TZ_NAME ?? 'Asia/Colombo',
   isProd: process.env.NODE_ENV === 'production',
   llm: {
@@ -49,6 +52,13 @@ export const config = {
   maxActiveOnlineBookings: Number(process.env.MAX_ACTIVE_ONLINE_BOOKINGS ?? 6),
 };
 
+function corsOrigins(v: string): string[] {
+  return v
+    .split(',')
+    .map((s) => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
 function trustProxySetting(v: string | undefined): boolean | number | string {
   if (v === undefined || v === '') return 'loopback, linklocal, uniquelocal';
   if (/^(true|false)$/i.test(v)) return v.toLowerCase() === 'true';
@@ -67,6 +77,17 @@ export function checkConfig() {
       config.otpDevEcho = false;
     }
     if (!config.mlToken || /change-me/i.test(config.mlToken)) problems.push('ML_API_TOKEN must be set to a random secret (the same value in the ML service)');
+    for (const o of config.corsOrigins) {
+      let u: URL | null = null;
+      try {
+        u = new URL(o);
+      } catch {
+        problems.push(`APP_URL entry "${o}" is not a valid address`);
+        continue;
+      }
+      if (u.origin !== o) problems.push(`APP_URL entry "${o}" must be only scheme + host, like https://sahana-medicare.vercel.app`);
+      else if (u.protocol !== 'https:') warnings.push(`APP_URL entry "${o}" is not https`);
+    }
     if (config.trustProxy === true) warnings.push('TRUST_PROXY=true trusts every X-Forwarded-For header: clients can fake their address and get around rate limits');
     if (/:\/\/postgres:postgres@/.test(process.env.DATABASE_URL ?? '')) warnings.push('DATABASE_URL uses the default postgres password: set POSTGRES_PASSWORD');
     if (config.sms.provider === 'console') warnings.push('SMS_PROVIDER=console: SMS messages are only printed to the log');

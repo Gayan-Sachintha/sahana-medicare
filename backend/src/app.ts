@@ -30,7 +30,8 @@ export function createApp() {
     next();
   });
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } } }));
-  app.use(cors({ origin: config.appUrl.split(',').map((s) => s.trim()), credentials: true, maxAge: 600 }));
+  // tokens are sent in the Authorization header, never in cookies, so credentials are not needed
+  app.use(cors({ origin: config.corsOrigins, credentials: false, maxAge: 600, exposedHeaders: ['X-Request-Id', 'RateLimit', 'RateLimit-Policy', 'Retry-After'] }));
   app.use(compression());
   app.use(express.json({ limit: '200kb' }));
   if (process.env.NODE_ENV !== 'test') {
