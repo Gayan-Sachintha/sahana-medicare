@@ -100,7 +100,13 @@ async function main() {
   console.log('Wiping database...');
   await wipe();
   const today = todayStr();
-  const hash = (p: string) => bcrypt.hash(p, 10);
+  // On a public server the well-known demo passwords would let anyone in as admin.
+  // So in production every demo staff account gets SEED_STAFF_PASSWORD instead (required there).
+  const shared = process.env.SEED_STAFF_PASSWORD ?? '';
+  if (process.env.NODE_ENV === 'production' && (shared.length < 12 || /@123$/.test(shared))) {
+    throw new Error('Production seed: set SEED_STAFF_PASSWORD to a strong password (12+ characters) for the demo staff accounts');
+  }
+  const hash = (p: string) => bcrypt.hash(shared || p, 10);
 
   console.log('Staff and doctors...');
   const admin = await prisma.user.create({ data: { fullName: 'Kumari Silva', email: 'admin@sahanahospital.lk', phone: '0771000001', role: 'ADMIN', passwordHash: await hash('Admin@123') } });
@@ -412,6 +418,7 @@ OPD கட்டணம் ரூ. 800, கவுண்டரில் செல�
 
   const counts = { appointments: await prisma.appointment.count(), payments: await prisma.payment.count(), opd: await prisma.opdQueueEntry.count() };
   console.log('Done.', counts);
+  if (shared) console.log('\nDemo staff accounts below use the SEED_STAFF_PASSWORD you set, not the passwords listed.');
   console.log(`
 Sign in (staff page /staff/login):
   Admin      admin@sahanahospital.lk      Admin@123

@@ -1,0 +1,51 @@
+# Render Blueprint: backend API + ML service (free plan). The database is on Neon (see docs/deploy-render.md).
+# Render dashboard -> New -> Blueprint -> pick this repository.
+services:
+  - type: web
+    name: sahana-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL          # Neon connection string (direct, not "-pooler"), ends with ?sslmode=require
+        sync: false
+      - key: APP_URL
+        value: https://sahana-medicare.vercel.app
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ML_API_TOKEN
+        generateValue: true
+      - key: ML_SERVICE_URL        # the sahana-ml address, e.g. https://sahana-ml.onrender.com
+        sync: false
+      - key: SEED_STAFF_PASSWORD   # password for the demo staff accounts (12+ characters)
+        sync: false
+      - key: ANTHROPIC_API_KEY     # optional: leave empty to use the offline assistant
+        sync: false
+      - key: LLM_PROVIDER
+        value: auto
+      - key: SMS_PROVIDER
+        value: console
+      - key: TZ_NAME
+        value: Asia/Colombo
+
+  - type: web
+    name: sahana-ml
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./ml-service
+    dockerfilePath: ./ml-service/Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ML_API_TOKEN
+        fromService:
+          type: web
+          name: sahana-api
+          envVarKey: ML_API_TOKEN
