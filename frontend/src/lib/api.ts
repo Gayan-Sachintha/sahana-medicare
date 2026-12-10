@@ -24,6 +24,12 @@ export const tokens = {
   },
 };
 
+/**
+ * Where the API lives. Empty (default) = same site, /api (Docker + nginx, or the Vite dev proxy).
+ * On Vercel set VITE_API_URL to the backend address, for example https://sahana-api.onrender.com
+ */
+export const API_BASE = `${String(import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '')}/api`;
+
 type Opts = { method?: string; body?: unknown; auth?: TokenKind | 'none'; headers?: Record<string, string>; timeoutMs?: number };
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
@@ -38,7 +44,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   const timeoutMs = opts.timeoutMs ?? (path.startsWith('/chat') ? 70_000 : 20_000);
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${API_BASE}${path}`, {
       method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,

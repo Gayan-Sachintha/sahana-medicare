@@ -12,6 +12,7 @@ Hospital channeling and OPD queue system for Sahana Hospital (final year project
 ## Documentation
 
 - [Architecture and database diagrams](docs/architecture.md): system, deployment, ER diagram, booking and queue flows
+- [docs/deploy-vercel.md](docs/deploy-vercel.md): host the frontend on Vercel (and where to host the API, database and ML service)
 
 ## Project structure
 

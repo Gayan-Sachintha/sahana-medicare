@@ -33,3 +33,19 @@ describe('input checks', () => {
     expect(zPassword.safeParse('Sahana2026').success).toBe(true);
   });
 });
+
+describe('CORS for a separately hosted frontend (Vercel)', async () => {
+  const { default: request } = await import('supertest');
+  const { createApp } = await import('../src/app.js');
+  const allowed = config.corsOrigins[0];
+
+  it('lets the configured frontend site call the API', async () => {
+    const res = await request(createApp()).options('/api/health').set('Origin', allowed).set('Access-Control-Request-Method', 'POST').set('Access-Control-Request-Headers', 'authorization,content-type');
+    expect(res.headers['access-control-allow-origin']).toBe(allowed);
+    expect(res.headers['access-control-allow-credentials']).toBeUndefined();
+  });
+  it('does not let other sites read API answers', async () => {
+    const res = await request(createApp()).get('/api/health').set('Origin', 'https://evil.example.com');
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
